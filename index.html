@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alturas Planet Simulator</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- MAIN MENU -->
+  <section id="menu" class="screen">
+    <h1>Alturas</h1>
+    <p class="tagline">A planet simulator.</p>
+    <div class="menu-box">
+      <label for="seed-input">Seed (optional)</label>
+      <input id="seed-input" type="text" placeholder="leave blank for random" autocomplete="off" spellcheck="false">
+      <button id="btn-new" class="primary">New Planet</button>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section id="game" class="screen hidden">
+    <div class="game-layout">
+
+      <div class="map-column">
+        <canvas id="map"></canvas>
+        <div id="legend-wrap">
+          <canvas id="legend" width="256" height="1"></canvas>
+          <div class="legend-labels"><span id="legend-lo"></span><span id="legend-hi"></span></div>
+        </div>
+        <div id="hover-info">&nbsp;</div>
+      </div>
+
+      <aside class="panel">
+        <div class="stat"><span>Age</span><strong id="stat-year">0 years</strong></div>
+        <div class="stat"><span>Core heat</span><strong id="stat-core">100%</strong></div>
+        <div class="stat"><span>Mean temp</span><strong id="stat-temp">-</strong></div>
+        <div class="stat"><span>Ocean cover</span><strong id="stat-ocean">0%</strong></div>
+        <div class="stat"><span>Life</span><strong id="stat-life">none</strong></div>
+        <div class="stat"><span>Seed</span><strong id="stat-seed"></strong></div>
+
+        <div class="controls">
+          <button id="btn-play" class="primary">Play</button>
+          <button id="btn-step">Step</button>
+        </div>
+        <div class="controls">
+          <label>Speed
+            <select id="sel-speed"></select>
+          </label>
+          <label>View
+            <select id="sel-view">
+              <option value="elevation">Elevation</option>
+              <option value="temperature">Temperature</option>
+              <option value="life">Life</option>
+            </select>
+          </label>
+        </div>
+        <div class="controls">
+          <button id="btn-menu">Main menu</button>
+        </div>
+        <p class="hint">Space = play/pause &middot; . = step one tick</p>
+
+        <h2>Events</h2>
+        <ul id="event-log"></ul>
+      </aside>
+
+    </div>
+  </section>
+
+  <!-- Classic scripts (not ES modules) so the page works when opened straight from disk.
+       Order matters: later files use things defined by earlier ones. -->
+  <script src="js/config.js"></script>
+  <script src="js/rng.js"></script>
+  <script src="js/noise.js"></script>
+  <script src="js/palette.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/sim.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

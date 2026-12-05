@@ -1,0 +1,89 @@
+// The World holds all the state of one planet: a few flat arrays (one value per cell)
+// plus some global numbers. Cell (x, y) lives at index y * width + x.
+
+class World {
+  constructor(seedText) {
+    this.seedText = seedText;
+    this.w = Config.WIDTH;
+    this.h = Config.HEIGHT;
+    const n = this.w * this.h;
+
+    // One seeded RNG drives both terrain generation and the simulation,
+    // so a seed + number of ticks always reproduces the same history.
+    this.rand = mulberry32(hashString(seedText));
+
+    // --- Per-cell layers ---
+    this.height = new Uint8Array(n);     // 0..255, static for now (tectonics/erosion would change it)
+    this.temp = new Float32Array(n);     // degrees C, recomputed every tick
+    this.life = new Uint8Array(n);       // 0 or 1 for now; could become a density or species id
+    this.lifeNext = new Uint8Array(n);   // scratch buffer for the life update
+    this.cumHist = new Uint32Array(256); // cumulative count of cells at or below each height
+
+    // --- Global planet state ---
+    this.year = 0;
+    this.coreHeat = 1;                   // 1 = fresh molten planet, decays toward 0
+    this.albedo = Config.BASE_ALBEDO;    // a future player control
+    this.meanTemp = 0;
+    this.oceanFraction = 0;              // 0..1, fraction of cells underwater
+    this.seaLevel = -1;                  // cells with height <= seaLevel are water; -1 = no water yet
+    this.oceansFormed = false;
+    this.lifeEmerged = false;
+    this.lifeCount = 0;
+
+    this.events = [];                    // { year, text } milestones for the UI log
+
+    this.generateTerrain();
+    updateClimate(this);                 // so temperatures are valid before the first tick
+  }
+
+  generateTerrain() {
+    const { w, h } = this;
+    const noise = createNoise3D(this.rand);
+    const raw = new Float32Array(w * h);
+    let min = Infinity, max = -Infinity;
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        // Wrap east-west: map x onto a circle and sample 3D noise on a cylinder,
+        // with y as the cylinder's axis. The left and right edges then match seamlessly.
+        const angle = (x / w) * Math.PI * 2;
+
+        // fBm: stack several octaves of noise, each finer and fainter than the last.
+        let amp = 1, freq = Config.TERRAIN_BASE_FREQ, sum = 0, norm = 0;
+        for (let o = 0; o < Config.TERRAIN_OCTAVES; o++) {
+          const radius = (w * freq) / (Math.PI * 2); // keeps feature size consistent around the circle
+          sum += amp * noise(Math.cos(angle) * radius,
+                             Math.sin(angle) * radius,
+                             y * freq + o * 17.3);   // offset per octave so they don't line up
+          norm += amp;
+          amp *= 0.5;
+          freq *= 2;
+        }
+
+        const v = sum / norm;
+        raw[y * w + x] = v;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+    }
+
+    // Stretch whatever range we got to the full 0..255.
+    const range = max - min || 1;
+    for (let i = 0; i < raw.length; i++) {
+      this.height[i] = Math.round(((raw[i] - min) / range) * 255);
+    }
+
+    // Cumulative histogram: lets us find "the sea level that floods X% of the map" instantly.
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < this.height.length; i++) hist[this.height[i]]++;
+    let running = 0;
+    for (let v = 0; v < 256; v++) {
+      running += hist[v];
+      this.cumHist[v] = running;
+    }
+  }
+
+  logEvent(text) {
+    this.events.push({ year: this.year, text });
+  }
+}
