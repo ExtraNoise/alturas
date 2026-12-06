@@ -28,6 +28,8 @@ let tickAccumulator = 0;
 let lastFrameTime = 0;
 let eventsShown = 0;
 let dirty = true; // redraw needed?
+let dragging = false;
+let spinVelocity = 0; // cells per second, keeps the planet turning after a flick
 
 // ---------- Setup ----------
 for (let i = 0; i < Config.SPEEDS.length; i++) {
@@ -47,6 +49,8 @@ function startNewPlanet() {
   eventsShown = 0;
   els.eventLog.innerHTML = '';
   tickAccumulator = 0;
+  renderer.spin = 0;
+  spinVelocity = 0;
   setRunning(false);
   setView('elevation');
   els.menu.classList.add('hidden');
@@ -124,6 +128,13 @@ function frame(now) {
     if (ticks > 0) dirty = true;
   }
 
+  if (!dragging && spinVelocity !== 0) {
+    renderer.spin += spinVelocity * dt;
+    spinVelocity *= Math.exp(-dt * Config.SPIN_FRICTION);
+    if (Math.abs(spinVelocity) < 0.2) spinVelocity = 0;
+    dirty = true;
+  }
+
   if (dirty) {
     renderer.draw(world, view);
     updateStats();
@@ -144,14 +155,49 @@ els.selView.addEventListener('change', () => { els.selView.blur(); });
 // Drop focus after clicking a button so the Space shortcut doesn't also "press" it.
 document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => b.blur()));
 
-els.map.addEventListener('mousemove', (e) => {
+function updateHover(e) {
   if (!world) return;
   const rect = els.map.getBoundingClientRect();
-  const x = Math.floor(((e.clientX - rect.left) / rect.width) * world.w);
+  const sx = ((e.clientX - rect.left) / rect.width) * world.w;
+  const x = renderer.screenToWorldX(sx, world.w);
   const y = Math.floor(((e.clientY - rect.top) / rect.height) * world.h);
-  if (x >= 0 && x < world.w && y >= 0 && y < world.h) els.hover.textContent = describeCell(x, y);
-});
+  if (y >= 0 && y < world.h) els.hover.textContent = describeCell(x, y);
+}
+els.map.addEventListener('pointermove', updateHover);
 els.map.addEventListener('mouseleave', () => { els.hover.innerHTML = '&nbsp;'; });
+
+// Click and drag to spin the planet east-west.
+let lastDragX = 0, lastDragTime = 0;
+els.map.addEventListener('pointerdown', (e) => {
+  if (!world || e.button !== 0) return;
+  dragging = true;
+  spinVelocity = 0;
+  lastDragX = e.clientX;
+  lastDragTime = performance.now();
+  els.map.setPointerCapture(e.pointerId);
+  els.map.classList.add('dragging');
+});
+els.map.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const now = performance.now();
+  const rect = els.map.getBoundingClientRect();
+  const dCells = ((e.clientX - lastDragX) / rect.width) * world.w;
+  renderer.spin += dCells;
+  const dt = (now - lastDragTime) / 1000;
+  if (dt > 0) spinVelocity = 0.6 * spinVelocity + 0.4 * (dCells / dt); // smoothed flick speed
+  lastDragX = e.clientX;
+  lastDragTime = now;
+  dirty = true;
+});
+function endDrag() {
+  if (!dragging) return;
+  dragging = false;
+  els.map.classList.remove('dragging');
+  // If the pointer rested before release, don't fling.
+  if (performance.now() - lastDragTime > 80) spinVelocity = 0;
+}
+els.map.addEventListener('pointerup', endDrag);
+els.map.addEventListener('pointercancel', endDrag);
 
 document.addEventListener('keydown', (e) => {
   if (!world || els.game.classList.contains('hidden')) return;

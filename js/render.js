@@ -16,6 +16,15 @@ class Renderer {
     this.buffer.height = Config.HEIGHT;
     this.bufferCtx = this.buffer.getContext('2d');
     this.image = this.bufferCtx.createImageData(Config.WIDTH, Config.HEIGHT);
+
+    // How far the planet has been spun, in cells (view only; the simulation never sees it).
+    // Positive = surface shifted right. The map wraps east-west, so any value is valid.
+    this.spin = 0;
+  }
+
+  // Converts a screen column (0..w, fractional) to the world column it is showing.
+  screenToWorldX(sx, w) {
+    return (((Math.floor(sx - this.spin)) % w) + w) % w;
   }
 
   draw(world, view) {
@@ -44,7 +53,12 @@ class Renderer {
     }
 
     this.bufferCtx.putImageData(this.image, 0, 0);
-    this.ctx.drawImage(this.buffer, 0, 0, this.canvas.width, this.canvas.height);
+    // Draw the planet twice, side by side, so the part that scrolls off one edge
+    // reappears on the other.
+    const cw = this.canvas.width;
+    const shift = (((this.spin % world.w) + world.w) % world.w) * (cw / world.w);
+    this.ctx.drawImage(this.buffer, shift, 0, cw, this.canvas.height);
+    this.ctx.drawImage(this.buffer, shift - cw, 0, cw, this.canvas.height);
   }
 }
 

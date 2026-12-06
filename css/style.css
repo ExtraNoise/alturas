@@ -81,8 +81,11 @@ button.primary:hover { filter: brightness(1.1); }
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   image-rendering: pixelated; /* last one wins where supported */
-  cursor: crosshair;
+  cursor: grab;
+  touch-action: pan-y; /* let the page scroll vertically, but horizontal drags spin the planet */
+  user-select: none;
 }
+#map.dragging { cursor: grabbing; }
 #legend {
   width: 100%;
   height: 10px;

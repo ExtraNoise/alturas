@@ -6,6 +6,8 @@ const Config = {
   HEIGHT: 48,
   CELL_SIZE: 10,                 // canvas pixels per cell (the CSS scales the canvas to fit the page)
 
+  SPIN_FRICTION: 3,              // how quickly a flicked planet slows down (higher = stops sooner)
+
   // --- Time ---
   YEARS_PER_TICK: 100000,
   SPEEDS: [1, 10, 100, 1000],    // ticks per second, shown in the speed dropdown
