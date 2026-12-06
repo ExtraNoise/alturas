@@ -66,14 +66,12 @@ button.primary:hover { filter: brightness(1.1); }
 /* ---------- Game ---------- */
 .game-layout {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 16px;
   padding: 16px;
-  max-width: 1300px;
-  margin: 0 auto;
-  align-items: flex-start;
+  width: 100%;
 }
-.map-column { flex: 1 1 640px; min-width: 0; }
+.map-column { width: 100%; min-width: 0; }
 
 #map {
   width: 100%;
@@ -103,11 +101,17 @@ button.primary:hover { filter: brightness(1.1); }
 #hover-info { margin-top: 8px; color: var(--dim); min-height: 1.4em; }
 
 .panel {
-  flex: 0 0 260px;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 24px;
+  align-items: start;
   background: var(--panel);
   border: 1px solid var(--line);
   padding: 14px;
 }
+.panel-section { min-width: 0; }
+.panel-controls .controls:first-child { margin-top: 0; }
 .stat {
   display: flex;
   justify-content: space-between;
@@ -138,7 +142,7 @@ button.primary:hover { filter: brightness(1.1); }
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--dim);
-  margin: 16px 0 6px;
+  margin: 0 0 6px;
 }
 #event-log {
   list-style: none;

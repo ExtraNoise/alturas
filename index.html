@@ -33,13 +33,16 @@
       </div>
 
       <aside class="panel">
+        <div class="panel-section panel-stats">
         <div class="stat"><span>Age</span><strong id="stat-year">0 years</strong></div>
         <div class="stat"><span>Core heat</span><strong id="stat-core">100%</strong></div>
         <div class="stat"><span>Mean temp</span><strong id="stat-temp">-</strong></div>
         <div class="stat"><span>Ocean cover</span><strong id="stat-ocean">0%</strong></div>
         <div class="stat"><span>Life</span><strong id="stat-life">none</strong></div>
         <div class="stat"><span>Seed</span><strong id="stat-seed"></strong></div>
+        </div>
 
+        <div class="panel-section panel-controls">
         <div class="controls">
           <button id="btn-play" class="primary">Play</button>
           <button id="btn-step">Step</button>
@@ -60,9 +63,12 @@
           <button id="btn-menu">Main menu</button>
         </div>
         <p class="hint">Space = play/pause &middot; . = step one tick</p>
+        </div>
 
-        <h2>Events</h2>
-        <ul id="event-log"></ul>
+        <div class="panel-section panel-events">
+          <h2>Events</h2>
+          <ul id="event-log"></ul>
+        </div>
       </aside>
 
     </div>
