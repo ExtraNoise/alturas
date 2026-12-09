@@ -1,5 +1,5 @@
-// The Atmosphere window: live readouts, the albedo control, and a temperature history graph.
-// It only reads the World (and changes world.albedo); the physics lives in atmosphere.js.
+// The Atmosphere window: live readouts, the albedo control, the carbon cycle, and history graphs.
+// It only reads the World (and changes world.albedo); the physics lives in atmosphere.js and carbon.js.
 
 class AtmosphereModal {
   // getWorld: () => the current World (or null). onChange: called after the player changes a control.
@@ -13,6 +13,7 @@ class AtmosphereModal {
         <h3>Sunlight</h3>
         <div class="stat"><span>Sol brightness</span><strong data-f="lum"></strong></div>
         <div class="stat"><span>Sunlight at planet</span><strong data-f="solar"></strong></div>
+        <div class="stat"><span>Sunlight absorbed</span><strong data-f="absorbed"></strong></div>
         <div class="stat"><span>Axial tilt</span><strong data-f="tilt"></strong></div>
       </section>
 
@@ -46,20 +47,35 @@ class AtmosphereModal {
         <p class="hint">Greenhouse is the heat trapped compared with today's air.</p>
       </section>
 
+      <section class="modal-section">
+        <h3>Carbon cycle <em>(bar of CO\u2082 per million years)</em></h3>
+        <div class="stat"><span>Volcanic outgassing</span><strong data-f="c-out"></strong></div>
+        <div class="stat"><span>Rock weathering</span><strong data-f="c-weather"></strong></div>
+        <div class="stat"><span>Buried by life</span><strong data-f="c-bury"></strong></div>
+        <div class="stat"><span>Dissolved in ocean</span><strong data-f="c-ocean"></strong></div>
+        <div class="stat"><span>Locked in rock</span><strong data-f="c-rock"></strong></div>
+        <p class="hint">Warm, wet planets weather faster and pull CO\u2082 down; cold ones let it build up.
+          That is the thermostat. Without oceans there is no weathering.</p>
+      </section>
+
       <section class="modal-section modal-wide">
         <h3>Temperature history</h3>
-        <canvas class="history" width="720" height="220"></canvas>
+        <canvas class="history" data-f="graph-temp" width="720" height="220"></canvas>
         <div class="legend-row">
           <span class="key mean">global mean</span>
           <span class="key equator">equator</span>
           <span class="key pole">poles</span>
         </div>
       </section>
+
+      <section class="modal-section modal-wide">
+        <h3>Carbon dioxide history <em>(in the air, log scale)</em></h3>
+        <canvas class="history" data-f="graph-co2" width="720" height="200"></canvas>
+      </section>
     `;
 
     this.f = {};
     this.modal.body.querySelectorAll('[data-f]').forEach((el) => { this.f[el.dataset.f] = el; });
-    this.graph = this.modal.body.querySelector('canvas.history');
 
     this.f['albedo-input'].addEventListener('input', () => {
       const world = this.getWorld();
@@ -85,6 +101,7 @@ class AtmosphereModal {
 
     f.lum.textContent = Math.round(world.luminosity * 100) + '% of today';
     f.solar.textContent = Math.round(world.solarConstant) + ' W/m²';
+    f.absorbed.textContent = Math.round(world.absorbedFlux) + ' W/m\u00b2 (limit ' + Config.RUNAWAY_FLUX + ')';
     f.tilt.textContent = Config.AXIAL_TILT + '°';
 
     if (document.activeElement !== f['albedo-input']) f['albedo-input'].value = Math.round(world.albedo * 100);
@@ -105,65 +122,90 @@ class AtmosphereModal {
     f['gh-co2'].textContent = signed(g.co2) + ' W/m²';
     f['gh-ch4'].textContent = signed(g.ch4) + ' W/m²';
 
-    this.drawGraph(world);
+    const c = world.carbon;
+    f['c-out'].textContent = c.outgassing.toFixed(3);
+    f['c-weather'].textContent = c.weathering.toFixed(3);
+    f['c-bury'].textContent = c.burial.toFixed(3);
+    f['c-ocean'].textContent = formatBar(Math.max(0, c.mobile - a.pCO2)) ;
+    f['c-rock'].textContent = formatBar(c.buriedCarbonate + c.buriedOrganic);
+
+    this.drawTempGraph(world);
+    this.drawCo2Graph(world);
   }
 
-  drawGraph(world) {
-    const canvas = this.graph;
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const padL = 44, padR = 12, padT = 10, padB = 24;
-    const plotW = W - padL - padR, plotH = H - padT - padB;
-    const yMin = -40, yMax = 110;                 // fixed range
+  drawTempGraph(world) {
     const hist = world.history;
-    const xMax = Math.max(world.year, Config.YEARS_PER_TICK);
-
-    const px = (year) => padL + (year / xMax) * plotW;
-    // Values outside the range ride along the top or bottom edge, so the molten start shows
-    // as a line along the top instead of vanishing.
-    const py = (t) => padT + (1 - (Math.min(yMax, Math.max(yMin, t)) - yMin) / (yMax - yMin)) * plotH;
-
-    ctx.clearRect(0, 0, W, H);
-    ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
-    ctx.textBaseline = 'middle';
-
-    // Reference lines: freezing and boiling.
-    for (const [t, label] of [[0, '0°'], [100, '100°']]) {
-      ctx.strokeStyle = '#3a332e';
-      ctx.setLineDash([3, 4]);
-      ctx.beginPath(); ctx.moveTo(padL, py(t)); ctx.lineTo(W - padR, py(t)); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#9a9187';
-      ctx.textAlign = 'right';
-      ctx.fillText(label, padL - 6, py(t));
-    }
-    ctx.strokeStyle = '#3a332e';
-    ctx.strokeRect(padL, padT, plotW, plotH);
-
-    // Lines, clipped to the plot box.
-    ctx.save();
-    ctx.beginPath(); ctx.rect(padL, padT, plotW, plotH); ctx.clip();
-    const series = [['pole', '#6fa8e8'], ['equator', '#e0704a'], ['mean', '#e8e2da']];
-    for (const [key, color] of series) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = key === 'mean' ? 2 : 1.25;
-      ctx.beginPath();
-      for (let i = 0; i < hist.year.length; i++) {
-        const x = px(hist.year[i]), y = py(hist[key][i]);
-        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Time axis.
-    ctx.fillStyle = '#9a9187';
-    ctx.textBaseline = 'top';
-    ctx.textAlign = 'left';
-    ctx.fillText('0', padL, H - padB + 6);
-    ctx.textAlign = 'right';
-    ctx.fillText(formatYears(world.year), W - padR, H - padB + 6);
+    drawChart(this.f['graph-temp'], {
+      xMax: world.year,
+      xLabel: formatYears(world.year),
+      yMin: -40, yMax: 110,                       // values outside ride along the edge (the molten start)
+      refs: [[0, '0\u00b0'], [100, '100\u00b0']],
+      series: [
+        { x: hist.year, y: hist.pole, color: '#6fa8e8', width: 1.25 },
+        { x: hist.year, y: hist.equator, color: '#e0704a', width: 1.25 },
+        { x: hist.year, y: hist.mean, color: '#e8e2da', width: 2 },
+      ],
+    });
   }
+
+  drawCo2Graph(world) {
+    const hist = world.history;
+    drawChart(this.f['graph-co2'], {
+      xMax: world.year,
+      xLabel: formatYears(world.year),
+      yMin: -7, yMax: 2,                          // log10 of bar: 0.1 microbar to 100 bar
+      refs: [[Math.log10(Config.CO2_REF_PRESSURE), 'today'], [0, '1 bar'], [-6, '1 \u00b5bar']],
+      series: [{ x: hist.year, y: hist.co2.map((p) => Math.log10(Math.max(p, 1e-12))), color: '#7fd18b', width: 2 }],
+    });
+  }
+}
+
+// Draws simple line series on a canvas. Values outside [yMin, yMax] are pinned to the edge so
+// extreme moments stay visible instead of vanishing.
+function drawChart(canvas, { xMax, xLabel, yMin, yMax, refs, series }) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const padL = 52, padR = 12, padT = 10, padB = 24;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const xSpan = Math.max(xMax, Config.YEARS_PER_TICK);
+
+  const px = (x) => padL + (x / xSpan) * plotW;
+  const py = (v) => padT + (1 - (Math.min(yMax, Math.max(yMin, v)) - yMin) / (yMax - yMin)) * plotH;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'right';
+  for (const [v, label] of refs) {
+    ctx.strokeStyle = '#3a332e';
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.moveTo(padL, py(v)); ctx.lineTo(W - padR, py(v)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#9a9187';
+    ctx.fillText(label, padL - 6, py(v));
+  }
+  ctx.strokeStyle = '#3a332e';
+  ctx.strokeRect(padL, padT, plotW, plotH);
+
+  for (const line of series) {
+    ctx.strokeStyle = line.color;
+    ctx.lineWidth = line.width;
+    ctx.beginPath();
+    for (let i = 0; i < line.x.length; i++) {
+      const x = px(line.x[i]), y = py(line.y[i]);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.lineWidth = 1;
+
+  ctx.fillStyle = '#9a9187';
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  ctx.fillText('0', padL, H - padB + 6);
+  ctx.textAlign = 'right';
+  ctx.fillText(xLabel, W - padR, H - padB + 6);
 }
 
 function formatTemp(t) {
@@ -179,4 +221,11 @@ function formatShare(share) {
   if (share === 0) return 'none';
   if (share >= 0.01) return (share * 100).toFixed(1) + '%';
   return Math.round(share * 1e6).toLocaleString() + ' ppm';
+}
+
+// Carbon amounts are in bar of CO2 if it were all in the air.
+function formatBar(v) {
+  if (v >= 10) return v.toFixed(0) + ' bar';
+  if (v >= 0.01) return v.toFixed(2) + ' bar';
+  return (v * 1000).toFixed(1) + ' mbar';
 }

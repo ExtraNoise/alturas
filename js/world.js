@@ -30,11 +30,20 @@ class World {
     this.atmo = Atmosphere.initialState(); // partial pressures in bar; see atmosphere.js
     this.luminosity = 1;                 // Sol's brightness relative to today
     this.solarConstant = Config.SOLAR_CONSTANT; // W/m^2 reaching the planet
-    this.greenhouse = { co2: 0, ch4: 0, total: 0, co2ppm: 0, ch4ppb: 0 }; // forcing in W/m^2
+    this.greenhouse = { co2: 0, ch4: 0, total: 0 }; // forcing in W/m^2
+    // The carbon cycle (see carbon.js). All amounts are in bar of CO2-equivalent; flows in bar per million years.
+    this.carbon = {
+      mobile: this.atmo.pCO2,            // carbon in the air and ocean together
+      buriedCarbonate: 0,                // locked away by weathering so far
+      buriedOrganic: 0,                  // buried by life so far
+      outgassing: 0, weathering: 0, burial: 0, // flows during the last tick
+    };
+    this.coreTemp = 0;                   // degrees C that leftover core heat adds everywhere
+    this.absorbedFlux = 0;               // W/m^2 of sunlight absorbed, averaged over the planet
     this.meanTemp = 0;                   // area-weighted global mean, degrees C
     this.equatorTemp = 0;                // sea-level temperature at the equator
     this.poleTemp = 0;                   // sea-level temperature at the poles
-    this.history = { stride: 1, ticks: 0, year: [], mean: [], equator: [], pole: [] }; // for the atmosphere graph
+    this.history = { stride: 1, ticks: 0, year: [], mean: [], equator: [], pole: [], co2: [] }; // for the atmosphere graphs
     this.oceanFraction = 0;              // 0..1, fraction of cells underwater
     this.seaLevel = -1;                  // cells with height <= seaLevel are water; -1 = no water yet
     this.oceansFormed = false;

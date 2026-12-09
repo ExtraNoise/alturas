@@ -226,7 +226,7 @@ button.primary:hover { filter: brightness(1.1); }
 
 .gas {
   display: grid;
-  grid-template-columns: 130px 1fr 70px;
+  grid-template-columns: 130px 1fr 90px;
   align-items: center;
   gap: 8px;
   padding: 4px 0;

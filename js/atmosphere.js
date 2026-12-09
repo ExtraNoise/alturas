@@ -27,16 +27,24 @@ const Atmosphere = {
 
   // ---------- Greenhouse ----------
   // Extra heat trapped compared with the reference atmosphere, in W/m^2 (positive = warmer).
+  // Both gases are measured by how much of them there is (partial pressure), not by their
+  // share of the air, so a thick CO2 atmosphere keeps trapping more heat.
+  forcingCO2(pBar) {
+    // Myhre et al. (1998): a logarithm, so each doubling adds the same heat.
+    const f = pBar > 0 ? 5.35 * Math.log(pBar / Config.CO2_REF_PRESSURE) : -Infinity;
+    return Math.max(f, -Config.MAX_GREENHOUSE_LOSS); // a nearly empty sky isn't infinitely cold
+  },
+
+  forcingCH4(pBar) {
+    // Myhre et al. (1998): square-root law (methane saturates more slowly than CO2).
+    // 1 bar = 1e9 nanobar, and the law's constants are per ppb of a one-bar atmosphere.
+    return 0.036 * (Math.sqrt(Math.max(pBar, 0) * 1e9) - Math.sqrt(Config.CH4_REF_PRESSURE * 1e9));
+  },
+
   forcing(s) {
-    const total = Atmosphere.totalPressure(s);
-    const co2ppm = total > 0 ? (s.pCO2 / total) * 1e6 : 0;
-    const ch4ppb = total > 0 ? (s.pCH4 / total) * 1e9 : 0;
-    // CO2: Myhre et al. (1998), a logarithm, so each doubling adds the same heat.
-    const co2 = co2ppm > 0 ? 5.35 * Math.log(co2ppm / Config.CO2_REF_PPM) : -Infinity;
-    // CH4: Myhre et al. (1998), square-root law (it saturates more slowly than CO2).
-    const ch4 = 0.036 * (Math.sqrt(ch4ppb) - Math.sqrt(Config.CH4_REF_PPB));
-    const co2Clamped = Math.max(co2, -Config.MAX_GREENHOUSE_LOSS); // an airless planet isn't infinitely cold
-    return { co2: co2Clamped, ch4, total: co2Clamped + ch4, co2ppm, ch4ppb };
+    const co2 = Atmosphere.forcingCO2(s.pCO2);
+    const ch4 = Atmosphere.forcingCH4(s.pCH4);
+    return { co2, ch4, total: co2 + ch4 };
   },
 
   // ---------- Sunlight ----------
@@ -111,5 +119,12 @@ const Atmosphere = {
     }
     out[h - 1] = rhs[h - 1] / di[h - 1];
     for (let y = h - 2; y >= 0; y--) out[y] = (rhs[y] - up[y] * out[y + 1]) / di[y];
+  },
+
+  // The global-mean sea-level temperature (area-weighted), in degrees C, before core heat is
+  // added. Heat moving between latitudes cannot change the average, so this is exact and needs
+  // no solve: sunlight absorbed = heat radiated.
+  meanSeaLevelTemp(solarConstant, albedo, forcing) {
+    return (solarConstant / 4 * (1 - albedo) - Config.OLR_A + forcing) / Config.OLR_B;
   },
 };
