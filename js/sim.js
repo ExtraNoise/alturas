@@ -13,32 +13,67 @@ function stepWorld(world) {
   updateClimate(world);
   updateOceans(world);
   updateLife(world);
+  recordHistory(world);
 }
 
 // ---------- Climate ----------
-// Cell temperature = latitude baseline - albedo effect - altitude cooling + leftover core heat.
+// Each latitude row gets a sea-level temperature from the energy balance in atmosphere.js
+// (Sol's brightness, axial tilt, albedo, greenhouse gases, heat carried poleward). Leftover
+// core heat is added on top. Each cell then cools with altitude.
 function updateClimate(world) {
-  const { w, h, height, temp } = world;
+  const { w, h, height, temp, bandTemp } = world;
 
-  world.coreHeat = Math.exp(-world.year / Config.CORE_HEAT_TIME_CONSTANT);
-  const coreTemp = world.coreHeat * Config.CORE_HEAT_TEMP;
-  const albedoCooling = (world.albedo - Config.BASE_ALBEDO) * Config.ALBEDO_TEMP_PER_UNIT;
+  const core = world.formation.coreHeat;
+  world.coreHeat = Math.exp(-world.year / core.timeConstant);
+  const coreTemp = world.coreHeat * core.temp;
+
+  world.luminosity = Atmosphere.luminosity(world.year);
+  world.solarConstant = Config.SOLAR_CONSTANT * world.luminosity;
+  world.greenhouse = Atmosphere.forcing(world.atmo);
+
+  Atmosphere.solveBandTemps(bandTemp, h, {
+    solarConstant: world.solarConstant,
+    albedo: world.albedo,
+    tilt: Config.AXIAL_TILT,
+    forcing: world.greenhouse.total,
+  });
+
   const seaFloor = Math.max(world.seaLevel, 0); // altitude is measured above the sea once there is one
+  const { cosCenter, areaSum } = Atmosphere.geometry(h);
 
-  let sum = 0;
+  let weighted = 0;
   for (let y = 0; y < h; y++) {
-    const lat = Math.sin(Math.PI * (y + 0.5) / h); // 0 at the poles, 1 at the equator
-    const rowBase = Config.POLE_TEMP + (Config.EQUATOR_TEMP - Config.POLE_TEMP) * lat
-                    - albedoCooling + coreTemp;
+    const rowBase = bandTemp[y] + coreTemp;
+    let rowSum = 0;
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
       const above = Math.max(0, height[i] - seaFloor);
       const t = rowBase - (above / 255) * Config.LAPSE_TEMP;
       temp[i] = t;
-      sum += t;
+      rowSum += t;
     }
+    weighted += (rowSum / w) * cosCenter[y]; // bigger rows near the equator count for more
   }
-  world.meanTemp = sum / (w * h);
+  world.meanTemp = weighted / areaSum;
+  world.equatorTemp = (bandTemp[h / 2 - 1] + bandTemp[h / 2]) / 2 + coreTemp;
+  world.poleTemp = (bandTemp[0] + bandTemp[h - 1]) / 2 + coreTemp;
+}
+
+// Keeps a thinned-out record of temperatures for the atmosphere graph. Once the record is
+// full, every other point is dropped and the sampling interval doubles.
+function recordHistory(world) {
+  const hist = world.history;
+  const keep = hist.ticks % hist.stride === 0;
+  hist.ticks++;
+  if (!keep) return;
+  hist.year.push(world.year);
+  hist.mean.push(world.meanTemp);
+  hist.equator.push(world.equatorTemp);
+  hist.pole.push(world.poleTemp);
+  if (hist.year.length > Config.HISTORY_MAX_POINTS) {
+    for (const key of ['year', 'mean', 'equator', 'pole']) hist[key] = hist[key].filter((_, i) => i % 2 === 0);
+    hist.stride *= 2;
+  }
 }
 
 // ---------- Oceans ----------

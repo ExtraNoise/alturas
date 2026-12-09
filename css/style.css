@@ -156,3 +156,90 @@ button.primary:hover { filter: brightness(1.1); }
 }
 #event-log li { padding: 4px 0; border-bottom: 1px dotted var(--line); }
 #event-log .when { display: block; color: var(--dim); font-size: 12px; }
+
+/* ---------- Modal windows ---------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 6, 5, 0.6);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 5vh 16px;
+  overflow-y: auto;
+  z-index: 10;
+}
+.modal {
+  width: 100%;
+  max-width: 760px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+}
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.modal-header h2 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.modal-close {
+  font-size: 20px;
+  line-height: 1;
+  padding: 2px 10px;
+  background: none;
+}
+.modal-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px 24px;
+  padding: 14px;
+}
+.modal-section { min-width: 0; }
+.modal-wide { grid-column: 1 / -1; }
+.modal-section h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--dim);
+  font-weight: normal;
+}
+.modal-section h3 em, .slider em { font-style: normal; text-transform: none; letter-spacing: 0; opacity: 0.8; }
+
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.slider input { grid-column: 1 / -1; width: 100%; padding: 0; accent-color: var(--accent); }
+.slider strong { color: var(--text); font-weight: normal; }
+
+.gas {
+  display: grid;
+  grid-template-columns: 130px 1fr 70px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px dotted var(--line);
+}
+.gas span { color: var(--dim); }
+.gas strong { text-align: right; font-weight: normal; }
+.bar { height: 6px; background: var(--bg); border: 1px solid var(--line); }
+.bar i { display: block; height: 100%; background: var(--accent); }
+
+canvas.history { width: 100%; height: auto; display: block; border: 1px solid var(--line); background: var(--bg); }
+.legend-row { display: flex; gap: 16px; margin-top: 6px; font-size: 12px; color: var(--dim); }
+.legend-row .key::before { content: ''; display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; }
+.legend-row .mean::before { background: #e8e2da; }
+.legend-row .equator::before { background: #e0704a; }
+.legend-row .pole::before { background: #6fa8e8; }

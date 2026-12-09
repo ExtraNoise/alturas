@@ -9,7 +9,7 @@ const els = {
   hover: $('hover-info'),
   statYear: $('stat-year'), statCore: $('stat-core'), statTemp: $('stat-temp'),
   statOcean: $('stat-ocean'), statLife: $('stat-life'), statSeed: $('stat-seed'),
-  btnPlay: $('btn-play'), btnStep: $('btn-step'), btnMenu: $('btn-menu'),
+  btnPlay: $('btn-play'), btnStep: $('btn-step'), btnMenu: $('btn-menu'), btnAtmosphere: $('btn-atmosphere'),
   selSpeed: $('sel-speed'), selView: $('sel-view'),
   eventLog: $('event-log'),
 };
@@ -42,6 +42,12 @@ els.selSpeed.value = 1; // default 10 ticks/s
 
 renderer = new Renderer(els.map);
 
+// One control window per model system; the Atmosphere window is the first.
+const atmosphereModal = new AtmosphereModal({
+  getWorld: () => world,
+  onChange: () => { dirty = true; },
+});
+
 // ---------- Screens ----------
 function startNewPlanet() {
   const seedText = els.seedInput.value.trim() || Math.random().toString(36).slice(2, 8);
@@ -59,6 +65,7 @@ function startNewPlanet() {
 }
 
 function backToMenu() {
+  atmosphereModal.close();
   setRunning(false);
   els.game.classList.add('hidden');
   els.menu.classList.remove('hidden');
@@ -138,6 +145,7 @@ function frame(now) {
   if (dirty) {
     renderer.draw(world, view);
     updateStats();
+    atmosphereModal.update();
     dirty = false;
   }
 }
@@ -147,6 +155,7 @@ requestAnimationFrame(frame);
 els.btnNew.addEventListener('click', startNewPlanet);
 els.seedInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startNewPlanet(); });
 els.btnMenu.addEventListener('click', backToMenu);
+els.btnAtmosphere.addEventListener('click', () => atmosphereModal.toggle());
 els.btnPlay.addEventListener('click', () => setRunning(!running));
 els.btnStep.addEventListener('click', () => { stepWorld(world); dirty = true; });
 els.selView.addEventListener('change', () => setView(els.selView.value));
@@ -200,6 +209,7 @@ els.map.addEventListener('pointerup', endDrag);
 els.map.addEventListener('pointercancel', endDrag);
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && atmosphereModal.isOpen) { atmosphereModal.close(); return; }
   if (!world || els.game.classList.contains('hidden')) return;
   if (e.target.tagName === 'INPUT') return;
   if (e.code === 'Space') { e.preventDefault(); setRunning(!running); }

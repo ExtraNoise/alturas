@@ -2,8 +2,11 @@
 // plus some global numbers. Cell (x, y) lives at index y * width + x.
 
 class World {
-  constructor(seedText) {
+  // `formation` says what kind of planet was born (mass, core heat, moons). Until the formation
+  // sandbox exists it defaults to an Earth-like stub.
+  constructor(seedText, formation = defaultFormation()) {
     this.seedText = seedText;
+    this.formation = formation;
     this.w = Config.WIDTH;
     this.h = Config.HEIGHT;
     const n = this.w * this.h;
@@ -15,6 +18,7 @@ class World {
     // --- Per-cell layers ---
     this.height = new Uint8Array(n);     // 0..255, static for now (tectonics/erosion would change it)
     this.temp = new Float32Array(n);     // degrees C, recomputed every tick
+    this.bandTemp = new Float64Array(this.h); // sea-level temperature of each latitude row (row 0 = north pole)
     this.life = new Uint8Array(n);       // 0 or 1 for now; could become a density or species id
     this.lifeNext = new Uint8Array(n);   // scratch buffer for the life update
     this.cumHist = new Uint32Array(256); // cumulative count of cells at or below each height
@@ -22,8 +26,15 @@ class World {
     // --- Global planet state ---
     this.year = 0;
     this.coreHeat = 1;                   // 1 = fresh molten planet, decays toward 0
-    this.albedo = Config.BASE_ALBEDO;    // a future player control
-    this.meanTemp = 0;
+    this.albedo = Config.BASE_ALBEDO;    // global reflectivity; the player's albedo control
+    this.atmo = Atmosphere.initialState(); // partial pressures in bar; see atmosphere.js
+    this.luminosity = 1;                 // Sol's brightness relative to today
+    this.solarConstant = Config.SOLAR_CONSTANT; // W/m^2 reaching the planet
+    this.greenhouse = { co2: 0, ch4: 0, total: 0, co2ppm: 0, ch4ppb: 0 }; // forcing in W/m^2
+    this.meanTemp = 0;                   // area-weighted global mean, degrees C
+    this.equatorTemp = 0;                // sea-level temperature at the equator
+    this.poleTemp = 0;                   // sea-level temperature at the poles
+    this.history = { stride: 1, ticks: 0, year: [], mean: [], equator: [], pole: [] }; // for the atmosphere graph
     this.oceanFraction = 0;              // 0..1, fraction of cells underwater
     this.seaLevel = -1;                  // cells with height <= seaLevel are water; -1 = no water yet
     this.oceansFormed = false;
@@ -34,6 +45,7 @@ class World {
 
     this.generateTerrain();
     updateClimate(this);                 // so temperatures are valid before the first tick
+    recordHistory(this);
   }
 
   generateTerrain() {
