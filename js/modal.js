@@ -33,7 +33,7 @@ class Modal {
 
     this.dialog.append(header, this.body);
     this.backdrop.appendChild(this.dialog);
-    document.body.appendChild(this.backdrop);
+    document.getElementById('window').appendChild(this.backdrop);
 
     this.closeButton.addEventListener('click', () => this.close());
     this.backdrop.addEventListener('pointerdown', (e) => { if (e.target === this.backdrop) this.close(); });

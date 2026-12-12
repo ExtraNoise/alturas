@@ -36,8 +36,8 @@ class AtmosphereModal {
       </section>
 
       <section class="modal-section">
-        <h3>Gases <em>(set by nature, not by you)</em></h3>
-        <div class="stat"><span>Surface pressure</span><strong data-f="pressure"></strong></div>
+        <h3>Gases</h3>
+        <div class="stat"><span>Surface pressure</span><em>(average, today is 1.01 bar)</em><strong data-f="pressure"></strong></div>
         <div class="gas"><span>Nitrogen</span><div class="bar"><i data-f="bar-N2"></i></div><strong data-f="N2"></strong></div>
         <div class="gas"><span>Carbon dioxide</span><div class="bar"><i data-f="bar-CO2"></i></div><strong data-f="CO2"></strong></div>
         <div class="gas"><span>Methane</span><div class="bar"><i data-f="bar-CH4"></i></div><strong data-f="CH4"></strong></div>
@@ -138,7 +138,7 @@ class AtmosphereModal {
     drawChart(this.f['graph-temp'], {
       xMax: world.year,
       xLabel: formatYears(world.year),
-      yMin: -40, yMax: 110,                       // values outside ride along the edge (the molten start)
+      yMin: -60, yMax: 160,                       // values outside ride along the edge (the molten start)
       refs: [[0, '0\u00b0'], [100, '100\u00b0']],
       series: [
         { x: hist.year, y: hist.pole, color: '#6fa8e8', width: 1.25 },

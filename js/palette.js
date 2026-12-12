@@ -24,16 +24,18 @@ const ELEVATION_STOPS = [
   [255, [246, 244, 240]],
 ];
 
-// Temperature ramp in degrees C (cold blue -> green -> yellow -> orange -> hot red).
+// Temperature ramp, currently in degrees C.
+// Note: 0 acts as freezing point, 100 acts as boiling point.
 const TEMP_MIN = -60;
-const TEMP_MAX = 140;
+const TEMP_MAX = 160;
 const TEMP_STOPS = [
   [-60, [55, 13, 142]],
   [-1, [136, 27, 158]],
   [1,  [233, 81, 131]],
-  [30,  [255, 131, 69]],
-  [60,  [255, 183, 27]],
-  [140, [255, 255, 235]],
+  [30,  [255, 133, 69]],
+  [99,  [255, 183, 27]],
+  [101, [255, 238, 145]],
+  [160, [255, 255, 255]],
 ];
 
 const SHALLOW_WATER = [60, 130, 200];

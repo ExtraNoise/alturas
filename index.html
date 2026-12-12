@@ -3,18 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Alturas Planet Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
+  
+  <title>Alturas</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
+  <main id="window">
+
   <!-- MAIN MENU -->
   <section id="menu" class="screen">
-    <h1>Alturas</h1>
-    <p class="tagline">A planet simulator.</p>
-    <div class="menu-box">
-      <label for="seed-input">Seed (optional)</label>
-      <input id="seed-input" type="text" placeholder="leave blank for random" autocomplete="off" spellcheck="false">
+    <div id="menu-title">
+      <h1>Alturas</h1>
+      <p class="tagline">The planet Earth simulator</p>
+    </div>
+    <div id="menu-menu" class="menu-box">
+      <input id="seed-input" type="text" placeholder="Seed (leave blank for random)" autocomplete="off" spellcheck="false">
       <button id="btn-new" class="primary">New Planet</button>
     </div>
   </section>
@@ -25,7 +32,7 @@
 
       <div class="map-column">
         <canvas id="map"></canvas>
-        <div id="legend-wrap">
+        <div id="legend-wrap" class="hidden">
           <canvas id="legend" width="256" height="1"></canvas>
           <div class="legend-labels"><span id="legend-lo"></span><span id="legend-hi"></span></div>
         </div>
@@ -76,6 +83,8 @@
 
     </div>
   </section>
+
+  </main>
 
   <!-- Classic scripts (not ES modules) so the page works when opened straight from disk.
        Order matters: later files use things defined by earlier ones. -->
