@@ -21,6 +21,7 @@
       <p class="tagline">The planet Earth simulator</p>
     </div>
     <div id="menu-menu" class="menu-box">
+      <input id="name-input" type="text" placeholder="Name (leave blank for random)" autocomplete="off" spellcheck="false">
       <input id="seed-input" type="text" placeholder="Seed (leave blank for random)" autocomplete="off" spellcheck="false">
       <button id="btn-new" class="primary">New Planet</button>
     </div>
@@ -36,43 +37,32 @@
           <canvas id="legend" width="256" height="1"></canvas>
           <div class="legend-labels"><span id="legend-lo"></span><span id="legend-hi"></span></div>
         </div>
-        <div id="hover-info">&nbsp;</div>
+        <div id="hover-info" class="hidden">&nbsp;</div>
       </div>
 
       <aside class="panel">
-        <div class="panel-section panel-stats">
-        <div class="stat"><span>Age</span><strong id="stat-year">0 years</strong></div>
-        <div class="stat"><span>Core heat</span><strong id="stat-core">100%</strong></div>
-        <div class="stat"><span>Mean temp</span><strong id="stat-temp">-</strong></div>
-        <div class="stat"><span>Ocean cover</span><strong id="stat-ocean">0%</strong></div>
-        <div class="stat"><span>Life</span><strong id="stat-life">none</strong></div>
-        <div class="stat"><span>Seed</span><strong id="stat-seed"></strong></div>
-        </div>
-
         <div class="panel-section panel-controls">
-        <div class="controls">
-          <button id="btn-play" class="primary">Play</button>
-          <button id="btn-step">Step</button>
-        </div>
-        <div class="controls">
-          <label>Speed
-            <select id="sel-speed"></select>
-          </label>
-          <label>View
-            <select id="sel-view">
-              <option value="elevation">Elevation</option>
-              <option value="temperature">Temperature</option>
-              <option value="life">Life</option>
-            </select>
-          </label>
-        </div>
-        <div class="controls">
-          <button id="btn-atmosphere">Atmosphere</button>
-        </div>
-        <div class="controls">
-          <button id="btn-menu">Main menu</button>
-        </div>
-        <p class="hint">Space = play/pause &middot; . = step one tick</p>
+          <div class="controls time-controls" role="group" aria-label="Simulation speed">
+            <button id="btn-menu" aria-haspopup="dialog" aria-controls="main-menu-modal" aria-expanded="false">Menu</button>
+            <div id="planet-name" class="planet-name-display" aria-label="Planet name"></div>
+            <button id="btn-pause" class="speed-button" aria-label="Pause simulation" title="Pause" aria-pressed="true">⏸︎</button>
+            <button class="speed-button" data-speed="0" aria-label="Run at 1 tick per second" title="1 tick/s" aria-pressed="false">1</button>
+            <button class="speed-button" data-speed="1" aria-label="Run at 10 ticks per second" title="10 ticks/s" aria-pressed="false">2</button>
+            <button class="speed-button" data-speed="2" aria-label="Run at 100 ticks per second" title="100 ticks/s" aria-pressed="false">3</button>
+            <button class="speed-button" data-speed="3" aria-label="Run at 1000 ticks per second" title="1000 ticks/s" aria-pressed="false">4</button>
+          </div>
+          <div class="controls">
+            <label>View
+              <select id="sel-view">
+                <option value="elevation">Elevation</option>
+                <option value="temperature">Temperature</option>
+                <option value="life">Life</option>
+              </select>
+            </label>
+          </div>
+          <div class="controls">
+            <button id="btn-atmosphere">Atmosphere</button>
+          </div>
         </div>
 
         <div class="panel-section panel-events">
@@ -80,6 +70,28 @@
           <ul id="event-log"></ul>
         </div>
       </aside>
+
+      <div id="main-menu-modal" class="modal-backdrop hidden" role="presentation">
+        <section class="modal main-menu-modal" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
+          <header class="modal-header">
+            <h2 id="main-menu-title">Planet Menu</h2>
+            <button id="btn-close-menu" class="modal-close" aria-label="Close">×</button>
+          </header>
+          <div class="modal-body main-menu-modal-body">
+            <div class="panel-section panel-stats">
+              <div class="stat"><span>Age</span><strong id="stat-year">0 years</strong></div>
+              <div class="stat"><span>Core heat</span><strong id="stat-core">100%</strong></div>
+              <div class="stat"><span>Mean temp</span><strong id="stat-temp">-</strong></div>
+              <div class="stat"><span>Ocean cover</span><strong id="stat-ocean">0%</strong></div>
+              <div class="stat"><span>Life</span><strong id="stat-life">none</strong></div>
+              <div class="stat"><span>Seed</span><strong id="stat-seed"></strong></div>
+            </div>
+            <div class="panel-section menu-modal-actions">
+              <button id="btn-title-screen">Title Screen</button>
+            </div>
+          </div>
+        </section>
+      </div>
 
     </div>
   </section>
@@ -89,6 +101,7 @@
   <!-- Classic scripts (not ES modules) so the page works when opened straight from disk.
        Order matters: later files use things defined by earlier ones. -->
   <script src="js/config.js"></script>
+  <script src="js/planet-names.js"></script>
   <script src="js/rng.js"></script>
   <script src="js/noise.js"></script>
   <script src="js/palette.js"></script>

@@ -10,7 +10,7 @@ const Config = {
 
   // --- Time ---
   YEARS_PER_TICK: 100000,
-  SPEEDS: [1, 10, 100, 1000],    // ticks per second, shown in the speed dropdown
+  SPEEDS: [1, 10, 100, 1000],    // ticks per second, mapped to speed buttons 1-4
   MAX_TICKS_PER_FRAME: 250,      // safety cap so a slow machine can't freeze the page
 
   // --- Terrain generation ---

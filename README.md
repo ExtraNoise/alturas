@@ -20,6 +20,7 @@ Double-click `index.html`. No build step, no server. Edit any file, save, refres
 ## Code map
 
 - `js/formation.js`: what the planet's birth hands to the world (mass, radius, core heat, moons). A stand-in returning Earth-like values until the giant-impact sandbox exists.
+- `js/planet-names.js`: names chosen at random when a new planet is created without a custom name. Add entries to the array to expand the choices.
 - `js/atmosphere.js`: atmosphere physics (composition, greenhouse forcing, Sol's brightness, the latitude energy balance). No drawing code.
 - `js/carbon.js`: the carbon cycle (outgassing, weathering, ocean buffer, life burial). Solved implicitly each tick so 100,000-year steps stay stable.
 - `js/modal.js`: reusable modal window. `js/atmosphere-ui.js` is the first one built on it; each future model system gets its own.

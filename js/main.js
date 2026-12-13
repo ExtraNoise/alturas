@@ -4,13 +4,16 @@ const $ = (id) => document.getElementById(id);
 
 const els = {
   menu: $('menu'), game: $('game'),
-  seedInput: $('seed-input'), btnNew: $('btn-new'),
+  nameInput: $('name-input'), seedInput: $('seed-input'), btnNew: $('btn-new'), planetName: $('planet-name'),
   map: $('map'), legend: $('legend'), legendLo: $('legend-lo'), legendHi: $('legend-hi'),
   hover: $('hover-info'),
   statYear: $('stat-year'), statCore: $('stat-core'), statTemp: $('stat-temp'),
   statOcean: $('stat-ocean'), statLife: $('stat-life'), statSeed: $('stat-seed'),
-  btnPlay: $('btn-play'), btnStep: $('btn-step'), btnMenu: $('btn-menu'), btnAtmosphere: $('btn-atmosphere'),
-  selSpeed: $('sel-speed'), selView: $('sel-view'),
+  btnPause: $('btn-pause'), speedButtons: Array.from(document.querySelectorAll('.speed-button[data-speed]')),
+  btnMenu: $('btn-menu'),
+  btnCloseMenu: $('btn-close-menu'), mainMenuModal: $('main-menu-modal'), btnTitleScreen: $('btn-title-screen'),
+  btnAtmosphere: $('btn-atmosphere'),
+  selView: $('sel-view'),
   eventLog: $('event-log'),
 };
 
@@ -24,21 +27,13 @@ let world = null;
 let renderer = null;
 let view = 'elevation';
 let running = false;
+let speedIndex = 1; // default to 10 ticks/s
 let tickAccumulator = 0;
 let lastFrameTime = 0;
 let eventsShown = 0;
 let dirty = true; // redraw needed?
 let dragging = false;
 let spinVelocity = 0; // cells per second, keeps the planet turning after a flick
-
-// ---------- Setup ----------
-for (let i = 0; i < Config.SPEEDS.length; i++) {
-  const opt = document.createElement('option');
-  opt.value = i;
-  opt.textContent = Config.SPEEDS[i] + ' tick' + (Config.SPEEDS[i] === 1 ? '' : 's') + '/s';
-  els.selSpeed.appendChild(opt);
-}
-els.selSpeed.value = 1; // default 10 ticks/s
 
 renderer = new Renderer(els.map);
 
@@ -51,7 +46,12 @@ const atmosphereModal = new AtmosphereModal({
 // ---------- Screens ----------
 function startNewPlanet() {
   const seedText = els.seedInput.value.trim() || Math.random().toString(36).slice(2, 8);
+  const availableNames = PLANET_NAMES.length ? PLANET_NAMES : ['Alturas'];
+  const planetName = els.nameInput.value.trim() || availableNames[Math.floor(Math.random() * availableNames.length)];
   world = new World(seedText);
+  world.name = planetName;
+  els.planetName.textContent = "Planet " + planetName;
+  els.planetName.title = planetName;
   eventsShown = 0;
   els.eventLog.innerHTML = '';
   tickAccumulator = 0;
@@ -66,15 +66,36 @@ function startNewPlanet() {
 
 function backToMenu() {
   atmosphereModal.close();
+  closeMainMenu();
   setRunning(false);
   els.game.classList.add('hidden');
   els.menu.classList.remove('hidden');
   els.seedInput.value = '';
+  els.nameInput.value = '';
+}
+
+function closeMainMenu() {
+  els.mainMenuModal.classList.add('hidden');
+  els.btnMenu.setAttribute('aria-expanded', 'false');
+}
+
+function toggleMainMenu() {
+  const isOpen = !els.mainMenuModal.classList.contains('hidden');
+  els.mainMenuModal.classList.toggle('hidden', isOpen);
+  els.btnMenu.setAttribute('aria-expanded', String(!isOpen));
 }
 
 function setRunning(value) {
   running = value;
-  els.btnPlay.textContent = running ? 'Pause' : 'Play';
+  els.btnPause.setAttribute('aria-pressed', String(!running));
+  els.speedButtons.forEach((button) => {
+    button.setAttribute('aria-pressed', String(running && Number(button.dataset.speed) === speedIndex));
+  });
+}
+
+function setSpeed(index) {
+  speedIndex = index;
+  setRunning(true);
 }
 
 function setView(next) {
@@ -127,7 +148,7 @@ function frame(now) {
   if (!world) return;
 
   if (running) {
-    tickAccumulator += dt * Config.SPEEDS[Number(els.selSpeed.value)];
+    tickAccumulator += dt * Config.SPEEDS[speedIndex];
     const whole = Math.floor(tickAccumulator);
     tickAccumulator -= whole; // any ticks over the cap are simply dropped
     const ticks = Math.min(whole, Config.MAX_TICKS_PER_FRAME);
@@ -153,13 +174,18 @@ requestAnimationFrame(frame);
 
 // ---------- Input ----------
 els.btnNew.addEventListener('click', startNewPlanet);
+els.nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startNewPlanet(); });
 els.seedInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startNewPlanet(); });
-els.btnMenu.addEventListener('click', backToMenu);
+els.btnMenu.addEventListener('click', toggleMainMenu);
+els.btnCloseMenu.addEventListener('click', closeMainMenu);
+els.mainMenuModal.addEventListener('pointerdown', (e) => { if (e.target === els.mainMenuModal) closeMainMenu(); });
+els.btnTitleScreen.addEventListener('click', backToMenu);
 els.btnAtmosphere.addEventListener('click', () => atmosphereModal.toggle());
-els.btnPlay.addEventListener('click', () => setRunning(!running));
-els.btnStep.addEventListener('click', () => { stepWorld(world); dirty = true; });
+els.btnPause.addEventListener('click', () => setRunning(false));
+els.speedButtons.forEach((button) => {
+  button.addEventListener('click', () => setSpeed(Number(button.dataset.speed)));
+});
 els.selView.addEventListener('change', () => setView(els.selView.value));
-els.selSpeed.addEventListener('change', () => { els.selSpeed.blur(); });
 els.selView.addEventListener('change', () => { els.selView.blur(); });
 // Drop focus after clicking a button so the Space shortcut doesn't also "press" it.
 document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => b.blur()));
@@ -210,6 +236,7 @@ els.map.addEventListener('pointercancel', endDrag);
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && atmosphereModal.isOpen) { atmosphereModal.close(); return; }
+  if (e.key === 'Escape' && !els.mainMenuModal.classList.contains('hidden')) { closeMainMenu(); return; }
   if (!world || els.game.classList.contains('hidden')) return;
   if (e.target.tagName === 'INPUT') return;
   if (e.code === 'Space') { e.preventDefault(); setRunning(!running); }
