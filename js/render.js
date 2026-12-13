@@ -44,8 +44,9 @@ class Renderer {
           // Dim the terrain so life stands out.
           rgb[0] *= 0.35; rgb[1] *= 0.35; rgb[2] *= 0.35;
           if (world.life[i]) mix(rgb, LIFE_COLOR, 1);
-        } else if (world.life[i]) {
-          mix(rgb, LIFE_COLOR, 0.55); // faint green tint on the main map
+        } else {
+          if (world.ice[i]) mix(rgb, ICE_COLOR, 0.85);  // sea ice and snow
+          if (world.life[i]) mix(rgb, LIFE_COLOR, 0.55); // faint green tint on the main map
         }
       }
       const o = i * 4;

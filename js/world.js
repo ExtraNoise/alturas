@@ -19,14 +19,26 @@ class World {
     this.height = new Uint8Array(n);     // 0..255, static for now (tectonics/erosion would change it)
     this.temp = new Float32Array(n);     // degrees C, recomputed every tick
     this.bandTemp = new Float64Array(this.h); // sea-level temperature of each latitude row (row 0 = north pole)
+    this.bandAlbedo = new Float64Array(this.h);     // albedo of each latitude row (see albedo.js)
+    this.nextBandAlbedo = new Float64Array(this.h); // scratch for the ice solve
+    this.rowTemp = new Float64Array(this.h);        // scratch: sum of cell temperatures in each row
+    this.rowIce = new Float64Array(this.h);         // scratch: icy cells in each row
     this.life = new Uint8Array(n);       // 0 or 1 for now; could become a density or species id
     this.lifeNext = new Uint8Array(n);   // scratch buffer for the life update
+    this.ice = new Uint8Array(n);        // 1 where a cell is frozen over (sea ice on water, snow on land); the one climate layer that persists between ticks
+    this.iceStart = new Uint8Array(n);   // scratch: last tick's ice, the reference for the freeze/thaw hysteresis
     this.cumHist = new Uint32Array(256); // cumulative count of cells at or below each height
 
     // --- Global planet state ---
     this.year = 0;
     this.coreHeat = 1;                   // 1 = fresh molten planet, decays toward 0
-    this.albedo = Config.BASE_ALBEDO;    // global reflectivity; the player's albedo control
+    this.surfaceAlbedo = Config.SURFACE_ALBEDO; // the player's albedo control: how reflective bare land is (ocean, ice and snow move with it)
+    this.albedoSurfaces = { land: 0, ocean: 0, seaIce: 0, snow: 0 }; // what the ground reflects, control applied
+    this.albedoPatches = { land: 0, ocean: 0, seaIce: 0, snow: 0 };  // the same as seen from space, clouds included
+    this.planetaryAlbedo = 0;            // the whole planet's effective albedo (readout)
+    this.iceFraction = 0;                // share of the surface (by area) that is frozen over
+    this.iceSeen = false;                // have any ice caps formed yet (for the event log)?
+    this.snowball = false;               // is the planet frozen over?
     this.atmo = Atmosphere.initialState(); // partial pressures in bar; see atmosphere.js
     this.luminosity = 1;                 // Sol's brightness relative to today
     this.solarConstant = Config.SOLAR_CONSTANT; // W/m^2 reaching the planet
@@ -40,10 +52,11 @@ class World {
     };
     this.coreTemp = 0;                   // degrees C that leftover core heat adds everywhere
     this.absorbedFlux = 0;               // W/m^2 of sunlight absorbed, averaged over the planet
+    this.wetFlux = 0;                    // W/m^2 it would absorb with a full ocean and no ice: the runaway greenhouse check
     this.meanTemp = 0;                   // area-weighted global mean, degrees C
     this.equatorTemp = 0;                // sea-level temperature at the equator
     this.poleTemp = 0;                   // sea-level temperature at the poles
-    this.history = { stride: 1, ticks: 0, year: [], mean: [], equator: [], pole: [], co2: [] }; // for the atmosphere graphs
+    this.history = { stride: 1, ticks: 0, year: [], mean: [], equator: [], pole: [], co2: [], albedo: [], ice: [] }; // for the atmosphere graphs
     this.oceanFraction = 0;              // 0..1, fraction of cells underwater
     this.seaLevel = -1;                  // cells with height <= seaLevel are water; -1 = no water yet
     this.oceansFormed = false;

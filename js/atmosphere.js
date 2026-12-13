@@ -3,10 +3,11 @@
 // The planet's temperature comes from a classic zonal energy-balance model (North, Budyko):
 //
 //   absorbed sunlight  =  outgoing heat  +  heat carried toward the poles
-//   Q(lat) * (1 - albedo)  =  (A + B*T - greenhouse forcing)  -  D * (spread of T over latitude)
+//   Q(lat) * (1 - albedo(lat))  =  (A + B*T - greenhouse forcing)  -  D * (spread of T over latitude)
 //
 // Q is the sunlight reaching each latitude band averaged over a year (it depends on Sol's
-// brightness and the axial tilt). A + B*T is the heat the planet radiates; A and B already
+// brightness and the axial tilt). Each band has its own albedo (see albedo.js: it depends on
+// how much of the band is land, sea or ice). A + B*T is the heat the planet radiates; A and B already
 // include today's greenhouse, so the greenhouse "forcing" here is only the CHANGE from
 // today's gas levels. D moves heat between latitude bands (the air and sea carrying warmth
 // poleward). One tick is 100,000 years, far longer than the atmosphere takes to settle, so
@@ -81,25 +82,35 @@ const Atmosphere = {
     for (let y = 0; y < h; y++) areaSum += cosCenter[y];
     Atmosphere._geom = {
       h, cosCenter, sinCenter, cosFace, areaSum,
+      sun: new Float64Array(h),
       lo: new Float64Array(h), di: new Float64Array(h), up: new Float64Array(h), rhs: new Float64Array(h),
     };
     return Atmosphere._geom;
   },
 
+  // Fills `out[y]` with the yearly-average sunlight reaching each latitude band, in W/m^2.
+  bandSunlight(out, h, solarConstant, tilt) {
+    const { sinCenter } = Atmosphere.geometry(h);
+    const s2 = Atmosphere.insolationS2(tilt);
+    for (let y = 0; y < h; y++) {
+      const x = sinCenter[y];
+      const p2 = (3 * x * x - 1) / 2;                              // second Legendre polynomial of sin(latitude)
+      out[y] = (solarConstant / 4) * (1 + s2 * p2);
+    }
+    return out;
+  },
+
   // Fills `out[y]` with each band's sea-level temperature in degrees C.
-  // `p` = { solarConstant (W/m^2), albedo (0..1), tilt (degrees), forcing (W/m^2) }.
+  // `p` = { solarConstant (W/m^2), albedo (one value per band, 0..1), tilt (degrees), forcing (W/m^2) }.
   solveBandTemps(out, h, p) {
     const g = Atmosphere.geometry(h);
     const { A, B, D } = { A: Config.OLR_A, B: Config.OLR_B, D: Config.HEAT_DIFFUSION };
-    const s2 = Atmosphere.insolationS2(p.tilt);
     const dLat = Math.PI / h;
-    const { lo, di, up, rhs, cosCenter, sinCenter, cosFace } = g;
+    const { sun, lo, di, up, rhs, cosCenter, cosFace } = g;
+    Atmosphere.bandSunlight(sun, h, p.solarConstant, p.tilt);
 
     for (let y = 0; y < h; y++) {
-      const x = sinCenter[y];
-      const p2 = (3 * x * x - 1) / 2;
-      const sun = (p.solarConstant / 4) * (1 + s2 * p2);          // yearly-average sunlight at this band
-      rhs[y] = sun * (1 - p.albedo) - A + p.forcing;
+      rhs[y] = sun[y] * (1 - p.albedo[y]) - A + p.forcing;
 
       // Heat flowing across the borders above and below this band (finite-volume Laplacian).
       const k = D / (cosCenter[y] * dLat * dLat);
@@ -123,7 +134,8 @@ const Atmosphere = {
 
   // The global-mean sea-level temperature (area-weighted), in degrees C, before core heat is
   // added. Heat moving between latitudes cannot change the average, so this is exact and needs
-  // no solve: sunlight absorbed = heat radiated.
+  // no solve: sunlight absorbed = heat radiated. `albedo` is the planet-wide effective value
+  // (world.planetaryAlbedo: the sunlight-weighted average of the bands).
   meanSeaLevelTemp(solarConstant, albedo, forcing) {
     return (solarConstant / 4 * (1 - albedo) - Config.OLR_A + forcing) / Config.OLR_B;
   },

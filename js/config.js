@@ -31,7 +31,6 @@ const Config = {
   AXIAL_TILT: 23.5,              // degrees
 
   // --- Climate (energy balance; see atmosphere.js) ---
-  BASE_ALBEDO: 0.3,              // starting global albedo (also the player's albedo control)
   OLR_A: 203.3,                  // W/m^2: heat radiated at 0 C by a planet with today's gases
   OLR_B: 2.09,                   // W/m^2 per degree C: extra heat radiated per degree (water vapour feedback included)
   HEAT_DIFFUSION: 0.65,          // W/m^2 per degree C: how well air and sea carry heat poleward (higher = flatter poles)
@@ -39,6 +38,20 @@ const Config = {
   CH4_REF_PRESSURE: 7e-7,        // bar of CH4 (700 ppb of a 1 bar sky) that OLR_A already assumes
   MAX_GREENHOUSE_LOSS: 40,       // W/m^2: floor on how much cooling a thin CO2 atmosphere can cause
   LAPSE_TEMP: 40,                // degrees C lost going from sea level to the highest peak
+
+  // --- Albedo (Mirror; see albedo.js) ---
+  // Each cell reflects according to what is on it, under a constant deck of cloud.
+  // The player's control moves all four surface values together (see Albedo.controlled).
+  SURFACE_ALBEDO: 0.25,          // bare land; also the control's default setting
+  OCEAN_ALBEDO: 0.06,            // open water is dark
+  SEA_ICE_ALBEDO: 0.55,          // ice over water
+  SNOW_ALBEDO: 0.7,              // ice and snow over land
+  CLOUD_ALBEDO: 0.23,            // a fixed cloud deck until Breeze brings real clouds (with the values above, an ocean planet reflects 0.30)
+  ICE_FORM_TEMP: -12,            // degrees C: a bare cell colder than this freezes over
+  ICE_MELT_TEMP: -7,             // degrees C: an icy cell stays frozen until warmer than this
+  ICE_MAX_PASSES: 60,            // safety cap on the ice-albedo solve (a runaway freeze advances about one latitude band a pass)
+  SNOWBALL_ICE: 0.85,            // share of the surface under ice that counts as a snowball planet...
+  SNOWBALL_THAW: 0.5,            // ...until it falls back below this
 
   // --- Starting atmosphere, in bar (partial pressures) ---
   // A young, oxygen-free world: mostly nitrogen, some CO2 (volcanoes add much more before the

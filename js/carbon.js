@@ -2,7 +2,8 @@
 //
 //   Source:  volcanoes outgas CO2 at a steady rate (tectonics will drive this later).
 //   Sink 1:  rock weathering locks CO2 away as carbonate rock. It speeds up when the planet is
-//            warmer, when the air holds more CO2, and when there is both land and rain. That is
+//            warmer, when the air holds more CO2, and when there is both land and rain (and bare
+//            rock: ground under ice does not weather). That is
 //            the thermostat: warm planet -> more weathering -> less CO2 -> cooler planet, and
 //            the reverse. It needs liquid water, so a planet with no oceans has no thermostat.
 //   Sink 2:  life buries a little organic carbon (it does not release oxygen yet; that is part
@@ -63,10 +64,10 @@ function updateCarbon(world) {
 
   const ctx = {
     share: Carbon.atmosphereShare(world.oceanFraction),
-    area: Carbon.weatheringArea(world.oceanFraction),
+    area: Carbon.weatheringArea(world.oceanFraction) * (1 - world.iceFraction),
     lifeShare: oceanCells > 0 ? clamp(world.lifeCount / oceanCells, 0, 1) : 0,
     solarConstant: Config.SOLAR_CONSTANT * Atmosphere.luminosity(world.year),
-    albedo: world.albedo,
+    albedo: world.planetaryAlbedo, // from the last climate solve; the ice-albedo feedback is not part of this solve
     ch4Forcing: Atmosphere.forcingCH4(world.atmo.pCH4),
     coreTemp: coreTemperature(world),
   };

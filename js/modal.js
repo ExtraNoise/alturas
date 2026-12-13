@@ -1,20 +1,23 @@
 // A small reusable modal window. Each model system (atmosphere now; tectonics, water, ...
 // later) builds its own control window on top of this.
 //
-//   const m = new Modal({ title: 'Atmosphere' });
+//   const m = new Modal({ title: 'Atmosphere', className: 'atmosphere-modal' }); // className is optional
 //   m.body.appendChild(...);   // fill in the content
 //   m.open();  m.close();  m.toggle();
+//
+// Modals are sized for the 1600x900 game area: roughly 16:9 (1440x810), with the body scrolling
+// inside the window when the content is taller. See the modal rules in css/style.css.
 //
 // The simulation keeps running while a modal is open so readouts stay live. Clicking the dim
 // backdrop, the close button, or pressing Escape closes it.
 
 class Modal {
-  constructor({ title }) {
+  constructor({ title, className = '' }) {
     this.backdrop = document.createElement('div');
     this.backdrop.className = 'modal-backdrop hidden';
 
     this.dialog = document.createElement('div');
-    this.dialog.className = 'modal';
+    this.dialog.className = ('modal ' + className).trim();
     this.dialog.setAttribute('role', 'dialog');
     this.dialog.setAttribute('aria-label', title);
 

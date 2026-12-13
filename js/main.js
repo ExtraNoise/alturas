@@ -135,7 +135,8 @@ function updateStats() {
 
 function describeCell(x, y) {
   const i = y * world.w + x;
-  const terrain = isWater(world, i) ? 'water' : 'land';
+  const iced = world.ice[i] === 1;
+  const terrain = isWater(world, i) ? (iced ? 'sea ice' : 'water') : (iced ? 'snow' : 'land');
   const life = world.life[i] ? ' · life' : '';
   return `(${x}, ${y}) · height ${world.height[i]} · ${world.temp[i].toFixed(0)}°C · ${terrain}${life}`;
 }

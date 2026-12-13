@@ -1,77 +1,112 @@
-// The Atmosphere window: live readouts, the albedo control, the carbon cycle, and history graphs.
-// It only reads the World (and changes world.albedo); the physics lives in atmosphere.js and carbon.js.
+// The Atmosphere window: live readouts, the surface albedo control, the carbon cycle, and history graphs.
+// It only reads the World (and changes world.surfaceAlbedo); the physics lives in atmosphere.js,
+// albedo.js and carbon.js.
+//
+// Layout: a 16:9 window (see css/style.css) with three columns. Left: sunlight, temperature and the
+// carbon cycle. Middle: the control, albedo and gases. Right: the history graphs, sized to match
+// their column (580px wide) so their text is not scaled.
 
 class AtmosphereModal {
   // getWorld: () => the current World (or null). onChange: called after the player changes a control.
   constructor({ getWorld, onChange }) {
     this.getWorld = getWorld;
     this.onChange = onChange;
-    this.modal = new Modal({ title: 'Atmosphere' });
+    this.modal = new Modal({ title: 'Atmosphere', className: 'atmosphere-modal' });
 
     this.modal.body.innerHTML = `
-      <section class="modal-section">
-        <h3>Sunlight</h3>
-        <div class="stat"><span>Sol brightness</span><strong data-f="lum"></strong></div>
-        <div class="stat"><span>Sunlight at planet</span><strong data-f="solar"></strong></div>
-        <div class="stat"><span>Sunlight absorbed</span><strong data-f="absorbed"></strong></div>
-        <div class="stat"><span>Axial tilt</span><strong data-f="tilt"></strong></div>
-      </section>
+      <div class="modal-col">
+        <section class="modal-section">
+          <h3>Sunlight</h3>
+          <div class="stat"><span>Sol brightness</span><strong data-f="lum"></strong></div>
+          <div class="stat"><span>Sunlight at planet</span><strong data-f="solar"></strong></div>
+          <div class="stat"><span>Sunlight absorbed</span><strong data-f="absorbed"></strong></div>
+          <div class="stat"><span>Runaway check</span><strong data-f="runaway"></strong></div>
+          <div class="stat"><span>Axial tilt</span><strong data-f="tilt"></strong></div>
+          <p class="hint">The runaway check is the sunlight a wet planet would absorb. Past the limit it loses its oceans.</p>
+        </section>
 
-      <section class="modal-section">
-        <h3>Controls</h3>
-        <label class="slider">
-          <span>Albedo <em data-f="albedo-note"></em></span>
-          <strong data-f="albedo"></strong>
-          <input type="range" min="5" max="80" step="1" data-f="albedo-input">
-        </label>
-        <p class="hint">How much sunlight the whole planet reflects. Higher is colder.
-          Later this will be split into surface, ocean, ice and cloud.</p>
-      </section>
+        <section class="modal-section">
+          <h3>Temperature</h3>
+          <div class="stat"><span>Global mean</span><strong data-f="mean"></strong></div>
+          <div class="stat"><span>Equator</span><strong data-f="eq"></strong></div>
+          <div class="stat"><span>Poles</span><strong data-f="pole"></strong></div>
+        </section>
 
-      <section class="modal-section">
-        <h3>Temperature</h3>
-        <div class="stat"><span>Global mean</span><strong data-f="mean"></strong></div>
-        <div class="stat"><span>Equator</span><strong data-f="eq"></strong></div>
-        <div class="stat"><span>Poles</span><strong data-f="pole"></strong></div>
-      </section>
+        <section class="modal-section">
+          <h3>Carbon cycle <em>(bar of CO\u2082 per million years)</em></h3>
+          <div class="stat"><span>Volcanic outgassing</span><strong data-f="c-out"></strong></div>
+          <div class="stat"><span>Rock weathering</span><strong data-f="c-weather"></strong></div>
+          <div class="stat"><span>Buried by life</span><strong data-f="c-bury"></strong></div>
+          <div class="stat"><span>Dissolved in ocean</span><strong data-f="c-ocean"></strong></div>
+          <div class="stat"><span>Locked in rock</span><strong data-f="c-rock"></strong></div>
+          <p class="hint">Warm, wet planets weather faster and pull CO\u2082 down; cold ones let it build up.
+            That is the thermostat. Without oceans, or under ice, there is no weathering.</p>
+        </section>
+      </div>
 
-      <section class="modal-section">
-        <h3>Gases</h3>
-        <div class="stat"><span>Surface pressure</span><em>(average, today is 1.01 bar)</em><strong data-f="pressure"></strong></div>
-        <div class="gas"><span>Nitrogen</span><div class="bar"><i data-f="bar-N2"></i></div><strong data-f="N2"></strong></div>
-        <div class="gas"><span>Carbon dioxide</span><div class="bar"><i data-f="bar-CO2"></i></div><strong data-f="CO2"></strong></div>
-        <div class="gas"><span>Methane</span><div class="bar"><i data-f="bar-CH4"></i></div><strong data-f="CH4"></strong></div>
-        <div class="gas"><span>Oxygen</span><div class="bar"><i data-f="bar-O2"></i></div><strong data-f="O2"></strong></div>
-        <div class="stat"><span>Greenhouse: CO2</span><strong data-f="gh-co2"></strong></div>
-        <div class="stat"><span>Greenhouse: methane</span><strong data-f="gh-ch4"></strong></div>
-        <p class="hint">Greenhouse is the heat trapped compared with today's air.</p>
-      </section>
+      <div class="modal-col">
+        <section class="modal-section">
+          <h3>Controls</h3>
+          <label class="slider">
+            <span>Surface albedo <em data-f="albedo-note"></em></span>
+            <strong data-f="albedo"></strong>
+            <input type="range" min="5" max="80" step="1" data-f="albedo-input">
+          </label>
+          <p class="hint">How reflective the ground is. Land, sea and ice darken or whiten together; higher is colder.
+            Ice freezes below ${Config.ICE_FORM_TEMP}\u00b0C and melts above ${Config.ICE_MELT_TEMP}\u00b0C, so a planet that
+            freezes over stays frozen until the control is turned well back.</p>
+        </section>
 
-      <section class="modal-section">
-        <h3>Carbon cycle <em>(bar of CO\u2082 per million years)</em></h3>
-        <div class="stat"><span>Volcanic outgassing</span><strong data-f="c-out"></strong></div>
-        <div class="stat"><span>Rock weathering</span><strong data-f="c-weather"></strong></div>
-        <div class="stat"><span>Buried by life</span><strong data-f="c-bury"></strong></div>
-        <div class="stat"><span>Dissolved in ocean</span><strong data-f="c-ocean"></strong></div>
-        <div class="stat"><span>Locked in rock</span><strong data-f="c-rock"></strong></div>
-        <p class="hint">Warm, wet planets weather faster and pull CO\u2082 down; cold ones let it build up.
-          That is the thermostat. Without oceans there is no weathering.</p>
-      </section>
+        <section class="modal-section">
+          <h3>Albedo <em>(share of sunlight reflected)</em></h3>
+          <div class="stat"><span>Planet as a whole</span><strong data-f="alb-planet"></strong></div>
+          <div class="stat"><span>Ice and snow cover</span><strong data-f="alb-ice"></strong></div>
+          <div class="stat"><span>Bare land</span><strong data-f="alb-land"></strong></div>
+          <div class="stat"><span>Open water</span><strong data-f="alb-ocean"></strong></div>
+          <div class="stat"><span>Sea ice</span><strong data-f="alb-seaice"></strong></div>
+          <div class="stat"><span>Snow on land</span><strong data-f="alb-snow"></strong></div>
+          <div class="stat"><span>Cloud deck</span><strong data-f="alb-cloud"></strong></div>
+          <p class="hint">Ground rows are the surface alone; the planet includes clouds.</p>
+        </section>
 
-      <section class="modal-section modal-wide">
-        <h3>Temperature history</h3>
-        <canvas class="history" data-f="graph-temp" width="720" height="220"></canvas>
-        <div class="legend-row">
-          <span class="key mean">global mean</span>
-          <span class="key equator">equator</span>
-          <span class="key pole">poles</span>
-        </div>
-      </section>
+        <section class="modal-section">
+          <h3>Gases</h3>
+          <div class="stat"><span>Surface pressure</span><em>(average, today is 1.01 bar)</em><strong data-f="pressure"></strong></div>
+          <div class="gas"><span>Nitrogen</span><div class="bar"><i data-f="bar-N2"></i></div><strong data-f="N2"></strong></div>
+          <div class="gas"><span>Carbon dioxide</span><div class="bar"><i data-f="bar-CO2"></i></div><strong data-f="CO2"></strong></div>
+          <div class="gas"><span>Methane</span><div class="bar"><i data-f="bar-CH4"></i></div><strong data-f="CH4"></strong></div>
+          <div class="gas"><span>Oxygen</span><div class="bar"><i data-f="bar-O2"></i></div><strong data-f="O2"></strong></div>
+          <div class="stat"><span>Greenhouse: CO2</span><strong data-f="gh-co2"></strong></div>
+          <div class="stat"><span>Greenhouse: methane</span><strong data-f="gh-ch4"></strong></div>
+          <p class="hint">Greenhouse is the heat trapped compared with today's air.</p>
+        </section>
+      </div>
 
-      <section class="modal-section modal-wide">
-        <h3>Carbon dioxide history <em>(in the air, log scale)</em></h3>
-        <canvas class="history" data-f="graph-co2" width="720" height="200"></canvas>
-      </section>
+      <div class="modal-col">
+        <section class="modal-section">
+          <h3>Temperature history</h3>
+          <canvas class="history" data-f="graph-temp" width="580" height="200"></canvas>
+          <div class="legend-row">
+            <span class="key mean">global mean</span>
+            <span class="key equator">equator</span>
+            <span class="key pole">poles</span>
+          </div>
+        </section>
+
+        <section class="modal-section">
+          <h3>Carbon dioxide history <em>(in the air, log scale)</em></h3>
+          <canvas class="history" data-f="graph-co2" width="580" height="170"></canvas>
+        </section>
+
+        <section class="modal-section">
+          <h3>Albedo and ice history</h3>
+          <canvas class="history" data-f="graph-albedo" width="580" height="160"></canvas>
+          <div class="legend-row">
+            <span class="key albedo">planetary albedo</span>
+            <span class="key ice">ice and snow cover</span>
+          </div>
+        </section>
+      </div>
     `;
 
     this.f = {};
@@ -80,8 +115,9 @@ class AtmosphereModal {
     this.f['albedo-input'].addEventListener('input', () => {
       const world = this.getWorld();
       if (!world) return;
-      world.albedo = Number(this.f['albedo-input'].value) / 100;
-      updateClimate(world);   // show the effect immediately, even while paused
+      world.surfaceAlbedo = Number(this.f['albedo-input'].value) / 100;
+      updateClimate(world);   // show the effect immediately, even while paused (ice answers at once too)
+      updateIceEvents(world);
       this.onChange();
     });
     this.modal.onOpen = () => this.update();
@@ -101,12 +137,22 @@ class AtmosphereModal {
 
     f.lum.textContent = Math.round(world.luminosity * 100) + '% of today';
     f.solar.textContent = Math.round(world.solarConstant) + ' W/m²';
-    f.absorbed.textContent = Math.round(world.absorbedFlux) + ' W/m\u00b2 (limit ' + Config.RUNAWAY_FLUX + ')';
+    f.absorbed.textContent = Math.round(world.absorbedFlux) + ' W/m\u00b2';
+    f.runaway.textContent = Math.round(world.wetFlux) + ' of ' + Config.RUNAWAY_FLUX + ' W/m\u00b2';
     f.tilt.textContent = Config.AXIAL_TILT + '°';
 
-    if (document.activeElement !== f['albedo-input']) f['albedo-input'].value = Math.round(world.albedo * 100);
-    f.albedo.textContent = world.albedo.toFixed(2);
-    f['albedo-note'].textContent = world.albedo === Config.BASE_ALBEDO ? '(Earth-like)' : '';
+    if (document.activeElement !== f['albedo-input']) f['albedo-input'].value = Math.round(world.surfaceAlbedo * 100);
+    f.albedo.textContent = world.surfaceAlbedo.toFixed(2);
+    f['albedo-note'].textContent = world.surfaceAlbedo === Config.SURFACE_ALBEDO ? '(default)' : '';
+
+    const surf = world.albedoSurfaces;
+    f['alb-planet'].textContent = world.planetaryAlbedo.toFixed(2);
+    f['alb-ice'].textContent = Math.round(world.iceFraction * 100) + '%';
+    f['alb-land'].textContent = surf.land.toFixed(2);
+    f['alb-ocean'].textContent = surf.ocean.toFixed(2);
+    f['alb-seaice'].textContent = surf.seaIce.toFixed(2);
+    f['alb-snow'].textContent = surf.snow.toFixed(2);
+    f['alb-cloud'].textContent = Config.CLOUD_ALBEDO.toFixed(2) + ' (fixed)';
 
     f.mean.textContent = formatTemp(world.meanTemp);
     f.eq.textContent = formatTemp(world.equatorTemp);
@@ -131,6 +177,7 @@ class AtmosphereModal {
 
     this.drawTempGraph(world);
     this.drawCo2Graph(world);
+    this.drawAlbedoGraph(world);
   }
 
   drawTempGraph(world) {
@@ -144,6 +191,20 @@ class AtmosphereModal {
         { x: hist.year, y: hist.pole, color: '#6fa8e8', width: 1.25 },
         { x: hist.year, y: hist.equator, color: '#e0704a', width: 1.25 },
         { x: hist.year, y: hist.mean, color: '#e8e2da', width: 2 },
+      ],
+    });
+  }
+
+  drawAlbedoGraph(world) {
+    const hist = world.history;
+    drawChart(this.f['graph-albedo'], {
+      xMax: world.year,
+      xLabel: formatYears(world.year),
+      yMin: 0, yMax: 1,
+      refs: [[0, '0'], [0.5, '0.5'], [1, '1']],
+      series: [
+        { x: hist.year, y: hist.ice, color: '#bcd9f5', width: 1.25 },
+        { x: hist.year, y: hist.albedo, color: '#e8e2da', width: 2 },
       ],
     });
   }

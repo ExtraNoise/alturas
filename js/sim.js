@@ -12,6 +12,7 @@ function stepWorld(world) {
   world.year += Config.YEARS_PER_TICK;
   updateCarbon(world);    // first, so the temperature below matches the CO2 that is left
   updateClimate(world);
+  updateIceEvents(world);
   updateOceans(world);
   updateLife(world);
   recordHistory(world);
@@ -19,8 +20,8 @@ function stepWorld(world) {
 
 // ---------- Climate ----------
 // Each latitude row gets a sea-level temperature from the energy balance in atmosphere.js
-// (Sol's brightness, axial tilt, albedo, greenhouse gases, heat carried poleward). Leftover
-// core heat is added on top. Each cell then cools with altitude.
+// (Sol's brightness, axial tilt, each row's albedo, greenhouse gases, heat carried poleward).
+// Leftover core heat is added on top. Each cell then cools with altitude.
 // Leftover core heat in degrees C, added to every cell. Also refreshes world.coreHeat (1 -> 0).
 function coreTemperature(world) {
   const core = world.formation.coreHeat;
@@ -30,7 +31,7 @@ function coreTemperature(world) {
 }
 
 function updateClimate(world) {
-  const { w, h, height, temp, bandTemp } = world;
+  const { w, h, bandTemp, bandAlbedo, nextBandAlbedo } = world;
 
   const coreTemp = coreTemperature(world);
 
@@ -38,33 +39,69 @@ function updateClimate(world) {
   world.solarConstant = Config.SOLAR_CONSTANT * world.luminosity;
   world.greenhouse = Atmosphere.forcing(world.atmo);
 
-  Atmosphere.solveBandTemps(bandTemp, h, {
+  const sky = {
     solarConstant: world.solarConstant,
-    albedo: world.albedo,
+    albedo: bandAlbedo,                  // refreshed below as the ice changes
     tilt: Config.AXIAL_TILT,
     forcing: world.greenhouse.total,
-  });
-
+  };
   const seaFloor = Math.max(world.seaLevel, 0); // altitude is measured above the sea once there is one
-  const { cosCenter, areaSum } = Atmosphere.geometry(h);
 
-  let weighted = 0;
-  for (let y = 0; y < h; y++) {
-    const rowBase = bandTemp[y] + coreTemp;
-    let rowSum = 0;
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      const above = Math.max(0, height[i] - seaFloor);
-      const t = rowBase - (above / 255) * Config.LAPSE_TEMP;
-      temp[i] = t;
-      rowSum += t;
-    }
-    weighted += (rowSum / w) * cosCenter[y]; // bigger rows near the equator count for more
+  // Ice and temperature depend on each other (ice reflects, so it chills; chill makes ice). Start
+  // from last tick's ice and repeat "solve the temperatures, then see which cells freeze or thaw"
+  // until the ice agrees with the temperatures it makes. Each pass can only push the ice one way
+  // (see Albedo.step), so this always settles, and normally in one or two passes.
+  Albedo.refresh(world);
+  Albedo.bandAlbedos(world);
+  world.iceStart.set(world.ice);         // thresholds are judged against the ice we began the tick with
+  let mode = 0;
+  let settled = false;
+  for (let pass = 0; pass < Config.ICE_MAX_PASSES; pass++) {
+    Atmosphere.solveBandTemps(bandTemp, h, sky);
+    const { gained, lost } = Albedo.step(world, coreTemp, seaFloor, mode);
+    if (gained + lost === 0) { settled = true; break; }
+    if (mode === 0) mode = gained >= lost ? 1 : -1;
+    bandAlbedo.set(nextBandAlbedo);
   }
-  world.meanTemp = weighted / areaSum;
-  world.absorbedFlux = world.solarConstant / 4 * (1 - world.albedo);
+  if (!settled) {
+    // Out of passes while a freeze or thaw was still spreading. Settle the temperatures for the
+    // ice we have; the next tick carries on from there.
+    Atmosphere.solveBandTemps(bandTemp, h, sky);
+    Albedo.step(world, coreTemp, seaFloor, 2);
+  }
+
+  // Totals. Bigger rows near the equator count for more.
+  const { cosCenter, areaSum, sun } = Atmosphere.geometry(h);
+  let tempSum = 0, iceSum = 0, absorbed = 0, incident = 0;
+  for (let y = 0; y < h; y++) {
+    tempSum += (world.rowTemp[y] / w) * cosCenter[y];
+    iceSum += (world.rowIce[y] / w) * cosCenter[y];
+    incident += sun[y] * cosCenter[y];
+    absorbed += sun[y] * (1 - bandAlbedo[y]) * cosCenter[y];
+  }
+  world.meanTemp = tempSum / areaSum;
+  world.iceFraction = iceSum / areaSum;
+  world.absorbedFlux = absorbed / areaSum;
+  world.planetaryAlbedo = 1 - absorbed / incident;   // sunlight-weighted, so it satisfies absorbed = S/4 * (1 - albedo)
+  world.wetFlux = world.solarConstant / 4 * (1 - Albedo.wetAlbedo(world));
   world.equatorTemp = (bandTemp[h / 2 - 1] + bandTemp[h / 2]) / 2 + coreTemp;
   world.poleTemp = (bandTemp[0] + bandTemp[h - 1]) / 2 + coreTemp;
+}
+
+// Notes the big moments of the ice: the first caps, a planet frozen over, and the thaw.
+function updateIceEvents(world) {
+  const f = world.iceFraction;
+  if (!world.iceSeen && f > 0.02) {
+    world.iceSeen = true;
+    world.logEvent('Ice begins to cover the surface.');
+  }
+  if (!world.snowball && f >= Config.SNOWBALL_ICE) {
+    world.snowball = true;
+    world.logEvent('The planet has frozen over. A snowball world.');
+  } else if (world.snowball && f <= Config.SNOWBALL_THAW) {
+    world.snowball = false;
+    world.logEvent('The ice is retreating. The snowball has thawed.');
+  }
 }
 
 // Keeps a thinned-out record of temperatures for the atmosphere graph. Once the record is
@@ -79,8 +116,10 @@ function recordHistory(world) {
   hist.equator.push(world.equatorTemp);
   hist.pole.push(world.poleTemp);
   hist.co2.push(world.atmo.pCO2);
+  hist.albedo.push(world.planetaryAlbedo);
+  hist.ice.push(world.iceFraction);
   if (hist.year.length > Config.HISTORY_MAX_POINTS) {
-    for (const key of ['year', 'mean', 'equator', 'pole', 'co2']) hist[key] = hist[key].filter((_, i) => i % 2 === 0);
+    for (const key of ['year', 'mean', 'equator', 'pole', 'co2', 'albedo', 'ice']) hist[key] = hist[key].filter((_, i) => i % 2 === 0);
     hist.stride *= 2;
   }
 }
@@ -91,10 +130,12 @@ function recordHistory(world) {
 // Two things keep a planet dry: a surface too hot for liquid water, or too much absorbed
 // sunlight. Past about 280 W/m^2 a planet with oceans cannot radiate heat away as fast as it
 // takes it in (water vapour blankets it), so the oceans boil off: the runaway greenhouse
-// (Simpson-Nakajima limit). That depends on the Sun and the albedo, not on core heat or CO2.
+// (Simpson-Nakajima limit). That depends on the Sun and the surface albedo, not on core heat or
+// CO2. It is judged for the planet *with* its ocean (world.wetFlux), so losing the ocean, which
+// makes the planet brighter, cannot talk the planet into growing it back.
 function updateOceans(world) {
   let target = 0;
-  if (world.absorbedFlux < Config.RUNAWAY_FLUX) {
+  if (world.wetFlux < Config.RUNAWAY_FLUX) {
     if (world.meanTemp < Config.BOIL_TEMP) {
       const progress = (Config.BOIL_TEMP - world.meanTemp) / (Config.BOIL_TEMP - Config.FULL_OCEAN_TEMP);
       target = Config.MAX_OCEAN_FRACTION * clamp(progress, 0, 1);

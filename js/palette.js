@@ -41,6 +41,7 @@ const TEMP_STOPS = [
 const SHALLOW_WATER = [60, 130, 200];
 const DEEP_WATER = [8, 24, 90];
 const LIFE_COLOR = [90, 230, 110];
+const ICE_COLOR = [236, 244, 250];
 
 // Precomputed lookup tables so drawing is just array reads.
 const Palette = {
