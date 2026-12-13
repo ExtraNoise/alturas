@@ -3,10 +3,11 @@
 const $ = (id) => document.getElementById(id);
 
 const els = {
-  menu: $('menu'), game: $('game'),
+  titleScreen: $('title-screen'), game: $('game'),
   nameInput: $('name-input'), seedInput: $('seed-input'), btnNew: $('btn-new'), planetName: $('planet-name'),
-  map: $('map'), legend: $('legend'), legendLo: $('legend-lo'), legendHi: $('legend-hi'),
-  hover: $('hover-info'),
+  newPlanetModal: $('new-planet-modal'), newPlanetForm: $('new-planet-form'), btnCloseNewPlanet: $('btn-close-new-planet'),
+  map: $('map'), mapColumn: document.querySelector('.map-column'), legend: $('legend'), legendLo: $('legend-lo'), legendHi: $('legend-hi'),
+  hover: $('hover-info'), btnMagnifier: $('btn-magnifier'),
   statYear: $('stat-year'), statCore: $('stat-core'), statTemp: $('stat-temp'),
   statOcean: $('stat-ocean'), statLife: $('stat-life'), statSeed: $('stat-seed'),
   btnPause: $('btn-pause'), speedButtons: Array.from(document.querySelectorAll('.speed-button[data-speed]')),
@@ -34,6 +35,7 @@ let eventsShown = 0;
 let dirty = true; // redraw needed?
 let dragging = false;
 let spinVelocity = 0; // cells per second, keeps the planet turning after a flick
+let magnifierActive = false;
 
 renderer = new Renderer(els.map);
 
@@ -44,6 +46,15 @@ const atmosphereModal = new AtmosphereModal({
 });
 
 // ---------- Screens ----------
+function openNewPlanet() {
+  els.newPlanetModal.classList.remove('hidden');
+  els.nameInput.focus();
+}
+
+function closeNewPlanet() {
+  els.newPlanetModal.classList.add('hidden');
+}
+
 function startNewPlanet() {
   const seedText = els.seedInput.value.trim() || Math.random().toString(36).slice(2, 8);
   const availableNames = PLANET_NAMES.length ? PLANET_NAMES : ['Alturas'];
@@ -59,7 +70,8 @@ function startNewPlanet() {
   spinVelocity = 0;
   setRunning(false);
   setView('elevation');
-  els.menu.classList.add('hidden');
+  closeNewPlanet();
+  els.titleScreen.classList.add('hidden');
   els.game.classList.remove('hidden');
   dirty = true;
 }
@@ -69,7 +81,7 @@ function backToMenu() {
   closeMainMenu();
   setRunning(false);
   els.game.classList.add('hidden');
-  els.menu.classList.remove('hidden');
+  els.titleScreen.classList.remove('hidden');
   els.seedInput.value = '';
   els.nameInput.value = '';
 }
@@ -174,14 +186,21 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // ---------- Input ----------
-els.btnNew.addEventListener('click', startNewPlanet);
-els.nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startNewPlanet(); });
-els.seedInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') startNewPlanet(); });
+els.btnNew.addEventListener('click', openNewPlanet);
+els.newPlanetForm.addEventListener('submit', (e) => { e.preventDefault(); startNewPlanet(); });
+els.btnCloseNewPlanet.addEventListener('click', closeNewPlanet);
+els.newPlanetModal.addEventListener('pointerdown', (e) => { if (e.target === els.newPlanetModal) closeNewPlanet(); });
 els.btnMenu.addEventListener('click', toggleMainMenu);
 els.btnCloseMenu.addEventListener('click', closeMainMenu);
 els.mainMenuModal.addEventListener('pointerdown', (e) => { if (e.target === els.mainMenuModal) closeMainMenu(); });
 els.btnTitleScreen.addEventListener('click', backToMenu);
 els.btnAtmosphere.addEventListener('click', () => atmosphereModal.toggle());
+els.btnMagnifier.addEventListener('click', () => {
+  magnifierActive = !magnifierActive;
+  els.btnMagnifier.setAttribute('aria-pressed', String(magnifierActive));
+  els.map.classList.toggle('magnifier-active', magnifierActive);
+  els.hover.classList.add('hidden');
+});
 els.btnPause.addEventListener('click', () => setRunning(false));
 els.speedButtons.forEach((button) => {
   button.addEventListener('click', () => setSpeed(Number(button.dataset.speed)));
@@ -192,15 +211,27 @@ els.selView.addEventListener('change', () => { els.selView.blur(); });
 document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => b.blur()));
 
 function updateHover(e) {
-  if (!world) return;
+  if (!world || !magnifierActive) return;
   const rect = els.map.getBoundingClientRect();
+  if (e.clientX < rect.left || e.clientX >= rect.right || e.clientY < rect.top || e.clientY >= rect.bottom) return;
   const sx = ((e.clientX - rect.left) / rect.width) * world.w;
   const x = renderer.screenToWorldX(sx, world.w);
   const y = Math.floor(((e.clientY - rect.top) / rect.height) * world.h);
-  if (y >= 0 && y < world.h) els.hover.textContent = describeCell(x, y);
+  if (y >= 0 && y < world.h) {
+    els.hover.textContent = describeCell(x, y);
+    els.hover.classList.remove('hidden');
+    const columnRect = els.mapColumn.getBoundingClientRect();
+    const left = e.clientX - columnRect.left + 16;
+    const top = e.clientY - columnRect.top + 16;
+    els.hover.style.left = Math.min(left, columnRect.width - els.hover.offsetWidth - 8) + 'px';
+    els.hover.style.top = Math.min(top, columnRect.height - els.hover.offsetHeight - 8) + 'px';
+  }
 }
 els.map.addEventListener('pointermove', updateHover);
-els.map.addEventListener('mouseleave', () => { els.hover.innerHTML = '&nbsp;'; });
+els.map.addEventListener('mouseleave', () => {
+  els.hover.textContent = '';
+  els.hover.classList.add('hidden');
+});
 
 // Click and drag to spin the planet east-west.
 let lastDragX = 0, lastDragTime = 0;
@@ -236,6 +267,7 @@ els.map.addEventListener('pointerup', endDrag);
 els.map.addEventListener('pointercancel', endDrag);
 
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !els.newPlanetModal.classList.contains('hidden')) { closeNewPlanet(); return; }
   if (e.key === 'Escape' && atmosphereModal.isOpen) { atmosphereModal.close(); return; }
   if (e.key === 'Escape' && !els.mainMenuModal.classList.contains('hidden')) { closeMainMenu(); return; }
   if (!world || els.game.classList.contains('hidden')) return;

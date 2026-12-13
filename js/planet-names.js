@@ -4,6 +4,9 @@ const PLANET_NAMES = [
 	'Earth', 'Ethiea',
 	'Karlo',
 	'Nethia',
-	'Teama', 'Thea',
+	'Teama', 'Terra', 'Thea',
 	'Wauna', 'Wyneo'
+];
+const MOON_NAMES = [
+	'Artemis', 'Bulan', 'Diana', 'Luna', 'Mani', 'Selene', 'Soma', 'Yue'
 ];
