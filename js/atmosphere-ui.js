@@ -1,6 +1,7 @@
-// The Atmosphere window: live readouts, the surface albedo control, the carbon cycle, and history graphs.
-// It only reads the World (and changes world.surfaceAlbedo); the physics lives in atmosphere.js,
-// albedo.js and carbon.js.
+// The Atmosphere window: live readouts, the surface albedo control, the pulse buttons (volcanoes and
+// meteors), the carbon cycle, and history graphs. It only reads the World (and changes
+// world.surfaceAlbedo and world.naturalPulses, and asks Pulse.spawn to set off an event); the physics
+// lives in atmosphere.js, albedo.js, carbon.js and pulse.js.
 //
 // Layout: a 16:9 window (see css/style.css) with three columns. Left: sunlight, temperature and the
 // carbon cycle. Middle: the control, albedo and gases. Right: the history graphs, sized to match
@@ -58,6 +59,21 @@ class AtmosphereModal {
         </section>
 
         <section class="modal-section">
+          <h3>Pulses <em>(sudden changes to the sky)</em></h3>
+          <div class="pulse-row"><span>Volcano</span><div class="pulse-buttons" data-f="volcano-buttons"></div></div>
+          <div class="pulse-row"><span>Meteor</span><div class="pulse-buttons" data-f="impact-buttons"></div></div>
+          <label class="check"><input type="checkbox" data-f="natural"> Volcanoes and meteors happen by themselves</label>
+          <div class="stat"><span>Aerosol haze</span><strong data-f="p-aerosol"></strong></div>
+          <div class="stat"><span>Dust</span><strong data-f="p-dust"></strong></div>
+          <div class="stat"><span>Cooling from the veil</span><strong data-f="p-forcing"></strong></div>
+          <div class="stat"><span>CO\u2082 added by events</span><strong data-f="p-co2"></strong></div>
+          <div class="stat"><span>Last notable event</span><strong data-f="p-last"></strong></div>
+          <p class="hint">Haze and dust (optical depth shown) cool the planet while they last, then settle. Added CO\u2082 stays until
+            the weathering thermostat pulls it back down. Ice has too much inertia to answer a short chill, so an event
+            can kill life in the cold but does not freeze the planet over by itself.</p>
+        </section>
+
+        <section class="modal-section">
           <h3>Albedo <em>(share of sunlight reflected)</em></h3>
           <div class="stat"><span>Planet as a whole</span><strong data-f="alb-planet"></strong></div>
           <div class="stat"><span>Ice and snow cover</span><strong data-f="alb-ice"></strong></div>
@@ -90,6 +106,11 @@ class AtmosphereModal {
             <span class="key mean">global mean</span>
             <span class="key equator">equator</span>
             <span class="key pole">poles</span>
+            <span class="key low">coldest moment</span>
+          </div>
+          <div class="legend-row">
+            <span class="key volcano">volcano</span>
+            <span class="key impact">impact</span>
           </div>
         </section>
 
@@ -106,11 +127,23 @@ class AtmosphereModal {
             <span class="key ice">ice and snow cover</span>
           </div>
         </section>
+
+        <section class="modal-section">
+          <h3>Aerosols and dust <em>(cooling from the veil, W/m\u00b2)</em></h3>
+          <canvas class="history" data-f="graph-veil" width="580" height="140"></canvas>
+        </section>
       </div>
     `;
 
     this.f = {};
     this.modal.body.querySelectorAll('[data-f]').forEach((el) => { this.f[el.dataset.f] = el; });
+
+    this.buildPulseButtons('volcano', Config.VOLCANO_CLASSES, this.f['volcano-buttons']);
+    this.buildPulseButtons('impact', Config.IMPACT_CLASSES, this.f['impact-buttons']);
+    this.f.natural.addEventListener('change', () => {
+      const world = this.getWorld();
+      if (world) world.naturalPulses = this.f.natural.checked;
+    });
 
     this.f['albedo-input'].addEventListener('input', () => {
       const world = this.getWorld();
@@ -121,6 +154,28 @@ class AtmosphereModal {
       this.onChange();
     });
     this.modal.onOpen = () => this.update();
+  }
+
+  // One button per event class. Pressing it sets the event off at its nominal size.
+  buildPulseButtons(source, classes, container) {
+    for (const cls of classes) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = cls.name;
+      const bits = [];
+      if (cls.co2) bits.push('adds ' + formatBar(cls.co2) + ' of CO\u2082');
+      if (cls.aerosol) bits.push('haze depth ' + cls.aerosol);
+      if (cls.dust) bits.push('dust depth ' + cls.dust);
+      b.title = bits.join(', ');
+      b.addEventListener('click', () => {
+        const world = this.getWorld();
+        if (!world) return;
+        Pulse.spawn(world, source, cls.id);
+        this.onChange();
+        this.update();
+      });
+      container.appendChild(b);
+    }
   }
 
   get isOpen() { return this.modal.isOpen; }
@@ -175,9 +230,19 @@ class AtmosphereModal {
     f['c-ocean'].textContent = formatBar(Math.max(0, c.mobile - a.pCO2)) ;
     f['c-rock'].textContent = formatBar(c.buriedCarbonate + c.buriedOrganic);
 
+    const pulse = world.pulse;
+    f['p-aerosol'].textContent = pulse.aerosol > 0 ? pulse.aerosol.toFixed(2) : 'clear';
+    f['p-dust'].textContent = pulse.dust > 0 ? pulse.dust.toFixed(2) : 'clear';
+    f['p-forcing'].textContent = pulse.forcing < -0.05 ? signed(pulse.forcing) + ' W/m\u00b2' : 'none';
+    f['p-co2'].textContent = world.carbon.pulsed > 0 ? formatBar(world.carbon.pulsed) : 'none';
+    const last = world.pulses[world.pulses.length - 1];
+    f['p-last'].textContent = last ? last.label + ', ' + formatYears(last.year) : 'none yet';
+    if (document.activeElement !== f.natural) f.natural.checked = world.naturalPulses;
+
     this.drawTempGraph(world);
     this.drawCo2Graph(world);
     this.drawAlbedoGraph(world);
+    this.drawVeilGraph(world);
   }
 
   drawTempGraph(world) {
@@ -187,7 +252,9 @@ class AtmosphereModal {
       xLabel: formatYears(world.year),
       yMin: -60, yMax: 160,                       // values outside ride along the edge (the molten start)
       refs: [[0, '0\u00b0'], [100, '100\u00b0']],
+      marks: world.pulses,
       series: [
+        { x: hist.year, y: hist.low, color: '#7d766d', width: 1, dash: [2, 3] },
         { x: hist.year, y: hist.pole, color: '#6fa8e8', width: 1.25 },
         { x: hist.year, y: hist.equator, color: '#e0704a', width: 1.25 },
         { x: hist.year, y: hist.mean, color: '#e8e2da', width: 2 },
@@ -209,6 +276,18 @@ class AtmosphereModal {
     });
   }
 
+  drawVeilGraph(world) {
+    const hist = world.history;
+    drawChart(this.f['graph-veil'], {
+      xMax: world.year,
+      xLabel: formatYears(world.year),
+      yMin: -Config.PULSE_MAX_COOLING - 5, yMax: 0,
+      refs: [[0, '0'], [-20, '\u221220'], [-Config.PULSE_MAX_COOLING, '\u2212' + Config.PULSE_MAX_COOLING]],
+      marks: world.pulses,
+      series: [{ x: hist.year, y: hist.veil, color: '#c9b8a6', width: 1.5 }],
+    });
+  }
+
   drawCo2Graph(world) {
     const hist = world.history;
     drawChart(this.f['graph-co2'], {
@@ -216,6 +295,7 @@ class AtmosphereModal {
       xLabel: formatYears(world.year),
       yMin: -7, yMax: 2,                          // log10 of bar: 0.1 microbar to 100 bar
       refs: [[Math.log10(Config.CO2_REF_PRESSURE), 'today'], [0, '1 bar'], [-6, '1 \u00b5bar']],
+      marks: world.pulses,
       series: [{ x: hist.year, y: hist.co2.map((p) => Math.log10(Math.max(p, 1e-12))), color: '#7fd18b', width: 2 }],
     });
   }
@@ -223,7 +303,11 @@ class AtmosphereModal {
 
 // Draws simple line series on a canvas. Values outside [yMin, yMax] are pinned to the edge so
 // extreme moments stay visible instead of vanishing.
-function drawChart(canvas, { xMax, xLabel, yMin, yMax, refs, series }) {
+//   marks   events to flag along the top edge: { year, source } ('volcano' amber, 'impact' violet)
+//   series  { x, y, color, width, dash? }
+const MARK_COLORS = { volcano: '#d9a441', impact: '#b48ad9' };
+
+function drawChart(canvas, { xMax, xLabel, yMin, yMax, refs, series, marks = [] }) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
   const padL = 52, padR = 12, padT = 10, padB = 24;
@@ -252,12 +336,21 @@ function drawChart(canvas, { xMax, xLabel, yMin, yMax, refs, series }) {
   for (const line of series) {
     ctx.strokeStyle = line.color;
     ctx.lineWidth = line.width;
+    ctx.setLineDash(line.dash || []);
     ctx.beginPath();
     for (let i = 0; i < line.x.length; i++) {
       const x = px(line.x[i]), y = py(line.y[i]);
       i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
     }
     ctx.stroke();
+  }
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
+
+  for (const m of marks) {
+    ctx.strokeStyle = MARK_COLORS[m.source] || '#e8e2da';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(px(m.year), padT); ctx.lineTo(px(m.year), padT + 8); ctx.stroke();
   }
   ctx.lineWidth = 1;
 

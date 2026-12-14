@@ -70,6 +70,39 @@ const Config = {
   LIFE_BURIAL: 0.2,               // share of volcanic output that a fully colonised ocean buries as organic carbon
   LIFE_BURIAL_HALF_PRESSURE: 0.0001, // bar of CO2 at which life's burial runs at half speed (thin air starves it)
 
+  // --- Pulses (Pulse; see pulse.js) ---
+  // A pulse is a sudden addition to the sky: CO2, aerosols (sulfate haze) or dust. CO2 joins the
+  // carbon cycle's mobile carbon and the usual sinks pull it down again. Aerosols and dust are held
+  // as "optical depth" (how opaque the veil is) and fade away with the lifetimes below.
+  //
+  // Game-time stretch: real aerosols last a year or two and dust a few months, which a 100,000 year
+  // tick cannot see at all. So the lifetimes here are counted in ticks, and an event is best read
+  // as an episode of eruptions or fallout, not a single bang.
+  AEROSOL_LIFETIME: 2,            // ticks for the haze to fall to 1/e (about 37%)
+  DUST_LIFETIME: 1,               // ticks for dust to fall to 1/e
+  AEROSOL_FORCING: 25,            // W/m^2 of cooling per unit of aerosol optical depth (Pinatubo: depth 0.15, about -4 W/m^2)
+  DUST_FORCING: 50,               // W/m^2 of cooling per unit of dust optical depth (dust blocks sunlight more bluntly)
+  PULSE_MAX_COOLING: 40,          // W/m^2: ceiling on how much a veil can cool. A short veil never lets the oceans fully respond (thermal inertia), so the cooling saturates instead of growing without limit
+  PULSE_ICE_RESPONSE: 0,          // share of a veil's chill that sea ice and snow feel (0..1). Ice needs lasting cold to build, so a short veil chills the air and sea but leaves the ice alone. Even 0.05 nudges the ice up through its hysteresis band and it stays (thicker caps on cold young planets); at 1 a veil of only about 2 to 15 W/m2 (depending on age and seed) can lock a cold young planet (1.2 to 2.2 Gy) into a snowball
+  PULSE_FLOOR: 0.001,             // optical depth below this is treated as clear sky
+  PULSE_SIZE_JITTER: 0.35,         // each natural event is scaled by a random factor between 1 - this and 1 + this
+  NATURAL_PULSES: true,           // volcanoes and meteors happen by themselves (the player can switch them off)
+
+  // Event classes, smallest first. `rate` is the chance per tick of that class (natural events draw
+  // from their own seeded random stream, so adding them does not change terrain or life).
+  // co2 is bar of CO2 added to the mobile carbon (for scale, volcanoes outgas 0.007 bar per tick
+  // anyway); aerosol and dust are optical depth. `log: false` events are too small to note in the log.
+  VOLCANO_CLASSES: [
+    { id: 'eruption', name: 'Large eruption', co2: 0.002, aerosol: 0.3, rate: 0.01,   log: false },
+    { id: 'super',    name: 'Supervolcano',   co2: 0.01,  aerosol: 0.8, rate: 0.0012, log: true },
+    { id: 'flood',    name: 'Flood basalt',   co2: 0.08,  aerosol: 1.5, rate: 0.0002, log: true },
+  ],
+  IMPACT_CLASSES: [
+    { id: 'small', name: 'Small meteor',     co2: 0,     dust: 0.15, aerosol: 0,   rate: 0.01,   log: false },
+    { id: 'large', name: 'Large impact',     co2: 0.001, dust: 0.5, aerosol: 0.2, rate: 0.0008, log: true },
+    { id: 'huge',  name: 'Mass-extinction impact', co2: 0.005, dust: 2, aerosol: 1, rate: 0.0001, log: true },
+  ],
+
   // --- Oceans ---
   BOIL_TEMP: 100,                 // above this global mean, no liquid water
   FULL_OCEAN_TEMP: 50,            // at or below this global mean, oceans reach their maximum

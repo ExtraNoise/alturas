@@ -10,6 +10,7 @@ function clamp(v, lo, hi) {
 
 function stepWorld(world) {
   world.year += Config.YEARS_PER_TICK;
+  Pulse.step(world);      // the veil fades, then any natural volcano or meteor of this tick arrives
   updateCarbon(world);    // first, so the temperature below matches the CO2 that is left
   updateClimate(world);
   updateIceEvents(world);
@@ -43,7 +44,9 @@ function updateClimate(world) {
     solarConstant: world.solarConstant,
     albedo: bandAlbedo,                  // refreshed below as the ice changes
     tilt: Config.AXIAL_TILT,
-    forcing: world.greenhouse.total,
+    // The ice is decided in a climate that feels only part of any aerosol or dust veil (PULSE_ICE_RESPONSE);
+    // the temperatures we keep are solved afterwards with the whole veil (see below).
+    forcing: world.greenhouse.total + world.pulse.forcing * Config.PULSE_ICE_RESPONSE,
   };
   const seaFloor = Math.max(world.seaLevel, 0); // altitude is measured above the sea once there is one
 
@@ -66,6 +69,14 @@ function updateClimate(world) {
   if (!settled) {
     // Out of passes while a freeze or thaw was still spreading. Settle the temperatures for the
     // ice we have; the next tick carries on from there.
+    Atmosphere.solveBandTemps(bandTemp, h, sky);
+    Albedo.step(world, coreTemp, seaFloor, 2);
+  }
+  if (world.pulse.forcing !== 0 && Config.PULSE_ICE_RESPONSE < 1) {
+    // A veil of aerosols or dust is in the sky. The ice above answered to only part of its chill;
+    // the air and sea feel all of it, so solve the temperatures again with the whole veil and the
+    // ice as it stands (ice is left alone: mode 2).
+    sky.forcing = world.greenhouse.total + world.pulse.forcing;
     Atmosphere.solveBandTemps(bandTemp, h, sky);
     Albedo.step(world, coreTemp, seaFloor, 2);
   }
@@ -106,8 +117,15 @@ function updateIceEvents(world) {
 
 // Keeps a thinned-out record of temperatures for the atmosphere graph. Once the record is
 // full, every other point is dropped and the sampling interval doubles.
+//
+// A pulse can come and go within one sampling interval, and thinning would lose it. So two series
+// keep the extreme of each interval instead of a single reading: `low` (the coldest global mean)
+// and `veil` (the strongest cooling of the aerosol and dust veil, the most negative number).
+// When two intervals merge they keep the more extreme of the two.
 function recordHistory(world) {
   const hist = world.history;
+  hist.windowLow = Math.min(hist.windowLow, world.meanTemp);
+  hist.windowVeil = Math.min(hist.windowVeil, world.pulse.forcing);
   const keep = hist.ticks % hist.stride === 0;
   hist.ticks++;
   if (!keep) return;
@@ -118,10 +136,38 @@ function recordHistory(world) {
   hist.co2.push(world.atmo.pCO2);
   hist.albedo.push(world.planetaryAlbedo);
   hist.ice.push(world.iceFraction);
+  hist.low.push(hist.windowLow);
+  hist.veil.push(hist.windowVeil);
+  hist.windowLow = Infinity;
+  hist.windowVeil = 0;
   if (hist.year.length > Config.HISTORY_MAX_POINTS) {
     for (const key of ['year', 'mean', 'equator', 'pole', 'co2', 'albedo', 'ice']) hist[key] = hist[key].filter((_, i) => i % 2 === 0);
+    for (const key of ['low', 'veil']) {
+      const pairs = [];
+      for (let i = 0; i < hist[key].length; i += 2) pairs.push(Math.min(hist[key][i], hist[key][i + 1] ?? Infinity));
+      hist[key] = pairs;
+    }
     hist.stride *= 2;
   }
+}
+
+// After something changes the climate between ticks (the player sets off a pulse while the game is
+// paused), brings the newest graph point up to date so the change shows at once. Does nothing when
+// the newest point belongs to an earlier year (a thinned record); the change shows at the next sample.
+function noteHistory(world) {
+  const hist = world.history;
+  hist.windowLow = Math.min(hist.windowLow, world.meanTemp);
+  hist.windowVeil = Math.min(hist.windowVeil, world.pulse.forcing);
+  const n = hist.year.length;
+  if (n === 0 || hist.year[n - 1] !== world.year) return;
+  hist.mean[n - 1] = world.meanTemp;
+  hist.equator[n - 1] = world.equatorTemp;
+  hist.pole[n - 1] = world.poleTemp;
+  hist.co2[n - 1] = world.atmo.pCO2;
+  hist.albedo[n - 1] = world.planetaryAlbedo;
+  hist.ice[n - 1] = world.iceFraction;
+  hist.low[n - 1] = Math.min(hist.low[n - 1], world.meanTemp);
+  hist.veil[n - 1] = Math.min(hist.veil[n - 1], world.pulse.forcing);
 }
 
 // ---------- Oceans ----------

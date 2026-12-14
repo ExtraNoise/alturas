@@ -14,6 +14,9 @@ class World {
     // One seeded RNG drives both terrain generation and the simulation,
     // so a seed + number of ticks always reproduces the same history.
     this.rand = mulberry32(hashString(seedText));
+    // Natural volcanoes and meteors (see pulse.js) draw from a stream of their own, so they never
+    // shift the terrain or the life above.
+    this.pulseRand = mulberry32(hashString(seedText + '|pulse'));
 
     // --- Per-cell layers ---
     this.height = new Uint8Array(n);     // 0..255, static for now (tectonics/erosion would change it)
@@ -40,6 +43,9 @@ class World {
     this.iceSeen = false;                // have any ice caps formed yet (for the event log)?
     this.snowball = false;               // is the planet frozen over?
     this.atmo = Atmosphere.initialState(); // partial pressures in bar; see atmosphere.js
+    this.pulse = Pulse.initialState();   // the veil of aerosols and dust and the cooling it causes (pulse.js)
+    this.naturalPulses = Config.NATURAL_PULSES; // do volcanoes and meteors happen by themselves?
+    this.pulses = [];                    // { year, source, label, co2, aerosol, dust } for the notable events (graph markers)
     this.luminosity = 1;                 // Sol's brightness relative to today
     this.solarConstant = Config.SOLAR_CONSTANT; // W/m^2 reaching the planet
     this.greenhouse = { co2: 0, ch4: 0, total: 0 }; // forcing in W/m^2
@@ -49,6 +55,7 @@ class World {
       buriedCarbonate: 0,                // locked away by weathering so far
       buriedOrganic: 0,                  // buried by life so far
       outgassing: 0, weathering: 0, burial: 0, // flows during the last tick
+      pulsed: 0,                         // CO2 added by pulses so far (volcanic and impact events)
     };
     this.coreTemp = 0;                   // degrees C that leftover core heat adds everywhere
     this.absorbedFlux = 0;               // W/m^2 of sunlight absorbed, averaged over the planet
@@ -56,7 +63,8 @@ class World {
     this.meanTemp = 0;                   // area-weighted global mean, degrees C
     this.equatorTemp = 0;                // sea-level temperature at the equator
     this.poleTemp = 0;                   // sea-level temperature at the poles
-    this.history = { stride: 1, ticks: 0, year: [], mean: [], equator: [], pole: [], co2: [], albedo: [], ice: [] }; // for the atmosphere graphs
+    this.history = { stride: 1, ticks: 0, year: [], mean: [], equator: [], pole: [], co2: [], albedo: [], ice: [],
+      low: [], veil: [], windowLow: Infinity, windowVeil: 0 }; // for the atmosphere graphs. low and veil keep the extreme of each sampling interval so short spikes survive thinning
     this.oceanFraction = 0;              // 0..1, fraction of cells underwater
     this.seaLevel = -1;                  // cells with height <= seaLevel are water; -1 = no water yet
     this.oceansFormed = false;

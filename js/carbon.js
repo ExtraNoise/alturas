@@ -34,7 +34,7 @@ const Carbon = {
   // mobile carbon `x`, given everything else about the world this tick.
   flows(out, x, ctx) {
     const p = ctx.share * x; // CO2 in the air
-    const forcing = Atmosphere.forcingCO2(p) + ctx.ch4Forcing;
+    const forcing = Atmosphere.forcingCO2(p) + ctx.ch4Forcing + ctx.pulseForcing;
     const t = Atmosphere.meanSeaLevelTemp(ctx.solarConstant, ctx.albedo, forcing) + ctx.coreTemp;
 
     let weathering = 0;
@@ -69,6 +69,7 @@ function updateCarbon(world) {
     solarConstant: Config.SOLAR_CONSTANT * Atmosphere.luminosity(world.year),
     albedo: world.planetaryAlbedo, // from the last climate solve; the ice-albedo feedback is not part of this solve
     ch4Forcing: Atmosphere.forcingCH4(world.atmo.pCH4),
+    pulseForcing: world.pulse.forcing, // the veil of aerosols and dust cools the weathering too (see pulse.js)
     coreTemp: coreTemperature(world),
   };
 
