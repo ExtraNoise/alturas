@@ -128,8 +128,8 @@ const Config = {
   // --- Life ---
   LIFE_MIN_OCEAN: 0.2,            // life can't start until oceans cover this much
   LIFE_EMERGE_CHANCE: 0.002,      // per tick, once conditions are right
-  LIFE_SPREAD_CHANCE: 0.05,       // per life cell per tick: try to colonize a neighbor
-  LIFE_MIN_TEMP: -2,              // degrees C
+  LIFE_SPREAD_CHANCE: 0.08,       // per life cell per tick: try to colonize a neighbor
+  LIFE_MIN_TEMP: -7,              // degrees C
   LIFE_MAX_TEMP: 60,
   LIFE_STRESS_SURVIVAL: 0.45,     // a life cell whose water is too hot or too cold survives each tick with this chance (it does not spread meanwhile). So a short deep freeze or heat spike thins life out instead of erasing it: after n bad ticks about 0.45^n remain. Water that is gone kills at once. 1 = immortal, 0 = the old all-or-nothing rule
 
