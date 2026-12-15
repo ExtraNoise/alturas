@@ -17,6 +17,9 @@ class World {
     // Natural volcanoes and meteors (see pulse.js) draw from a stream of their own, so they never
     // shift the terrain or the life above.
     this.pulseRand = mulberry32(hashString(seedText + '|pulse'));
+    // Life under stress (too hot or too cold) rolls on a stream of its own too, with one draw per cell
+    // per tick, so the main stream (terrain, life spreading) is never shifted by who is struggling.
+    this.stressRand = mulberry32(hashString(seedText + '|stress'));
 
     // --- Per-cell layers ---
     this.height = new Uint8Array(n);     // 0..255, static for now (tectonics/erosion would change it)
