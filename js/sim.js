@@ -259,10 +259,20 @@ function updateLife(world) {
 
   // Phase 2: life spreads to neighboring water cells and dies where conditions turn bad.
   // We write into a copy (lifeNext) so the update order of cells doesn't bias the result.
+  //
+  // Life is hardy: a cell in water that is too hot or too cold is not wiped out at once. Each tick it
+  // survives with chance LIFE_STRESS_SURVIVAL (and does not spread), so a short deep freeze or heat
+  // spike (an impact winter, say) leaves a thinned-out remnant that can recolonise. A cell whose
+  // water is gone dies immediately. This only helps against episodes of a few ticks; a long
+  // snowball still kills everything.
   world.lifeNext.set(world.life);
   for (let i = 0; i < n; i++) {
+    const roll = world.stressRand(); // always one draw per cell, so the stream never depends on who is stressed
     if (!world.life[i]) continue;
-    if (!lifeCanLive(world, i)) { world.lifeNext[i] = 0; continue; }
+    if (!lifeCanLive(world, i)) {
+      if (!isWater(world, i) || roll >= Config.LIFE_STRESS_SURVIVAL) world.lifeNext[i] = 0;
+      continue; // a stressed survivor holds on but does not spread
+    }
     if (world.rand() < Config.LIFE_SPREAD_CHANCE) {
       const j = randomNeighbor(world, i);
       if (lifeCanLive(world, j)) world.lifeNext[j] = 1;

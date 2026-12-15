@@ -33,7 +33,7 @@ const Config = {
   // --- Climate (energy balance; see atmosphere.js) ---
   OLR_A: 203.3,                  // W/m^2: heat radiated at 0 C by a planet with today's gases
   OLR_B: 2.09,                   // W/m^2 per degree C: extra heat radiated per degree (water vapour feedback included)
-  HEAT_DIFFUSION: 0.65,          // W/m^2 per degree C: how well air and sea carry heat poleward (higher = flatter poles)
+  HEAT_DIFFUSION: 0.45,          // W/m^2 per degree C: how well air and sea carry heat poleward (higher = flatter poles). The textbook 0.65 gives a pole-to-equator gap of only about 28 C and no polar caps at today's Sun; 0.45 gives about 38 C and caps that persist
   CO2_REF_PRESSURE: 0.00028,     // bar of CO2 (280 ppm of a 1 bar sky) that OLR_A already assumes
   CH4_REF_PRESSURE: 7e-7,        // bar of CH4 (700 ppb of a 1 bar sky) that OLR_A already assumes
   MAX_GREENHOUSE_LOSS: 40,       // W/m^2: floor on how much cooling a thin CO2 atmosphere can cause
@@ -117,6 +117,7 @@ const Config = {
   LIFE_SPREAD_CHANCE: 0.05,       // per life cell per tick: try to colonize a neighbor
   LIFE_MIN_TEMP: -2,              // degrees C
   LIFE_MAX_TEMP: 60,
+  LIFE_STRESS_SURVIVAL: 0.45,     // a life cell whose water is too hot or too cold survives each tick with this chance (it does not spread meanwhile). So a short deep freeze or heat spike thins life out instead of erasing it: after n bad ticks about 0.45^n remain. Water that is gone kills at once. 1 = immortal, 0 = the old all-or-nothing rule
 
   // --- History graph ---
   HISTORY_MAX_POINTS: 1200,       // when exceeded, the graph keeps every other point
