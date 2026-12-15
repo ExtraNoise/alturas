@@ -22,6 +22,8 @@ const LEGEND_LABELS = {
   elevation:   ['low', 'high'],
   temperature: [TEMP_MIN + '°C', TEMP_MAX + '°C'],
   life:        ['no life', 'life'],
+  rainfall:    ['0 mm/yr', RAIN_MAX + '+ mm/yr'],
+  wind:        ['calm', 'strong'],
 };
 
 let world = null;
@@ -150,7 +152,9 @@ function describeCell(x, y) {
   const iced = world.ice[i] === 1;
   const terrain = isWater(world, i) ? (iced ? 'sea ice' : 'water') : (iced ? 'snow' : 'land');
   const life = world.life[i] ? ' · life' : '';
-  return `(${x}, ${y}) · height ${world.height[i]} · ${world.temp[i].toFixed(0)}°C · ${terrain}${life}`;
+  const rain = world.seaLevel >= 0 ? ` · rain ${Math.round(Breeze.mmPerYear(world, i) / 10) * 10} mm/yr` : '';
+  const wind = view === 'wind' ? ` · ${Breeze.beltName(world, y)}` : '';
+  return `(${x}, ${y}) · height ${world.height[i]} · ${world.temp[i].toFixed(0)}°C · ${terrain}${life}${rain}${wind}`;
 }
 
 // ---------- Game loop ----------

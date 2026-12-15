@@ -38,9 +38,18 @@ class Renderer {
         rgb[0] = Palette.temperature[k];
         rgb[1] = Palette.temperature[k + 1];
         rgb[2] = Palette.temperature[k + 2];
+      } else if (view === 'rainfall') {
+        const k = Palette.rainIndex(Breeze.mmPerYear(world, i));
+        rgb[0] = Palette.rain[k]; rgb[1] = Palette.rain[k + 1]; rgb[2] = Palette.rain[k + 2];
+        if (isWater(world, i)) { rgb[0] *= 0.72; rgb[1] *= 0.72; rgb[2] *= 0.72; } // the sea is a shade darker, so the coastlines show
       } else {
         terrainColor(world, i, rgb);
-        if (view === 'life') {
+        if (view === 'wind') {
+          // Dim the terrain; the arrows (drawn below) carry the message. Rows with stronger wind glow faintly.
+          const gust = Breeze.rows(world.h).speed[(i / world.w) | 0];
+          rgb[0] *= 0.55; rgb[1] *= 0.55; rgb[2] *= 0.55;
+          mix(rgb, WIND_COLOR, 0.35 * gust);
+        } else if (view === 'life') {
           // Dim the terrain so life stands out.
           rgb[0] *= 0.35; rgb[1] *= 0.35; rgb[2] *= 0.35;
           if (world.life[i]) mix(rgb, LIFE_COLOR, 1);
@@ -60,8 +69,48 @@ class Renderer {
     const shift = (((this.spin % world.w) + world.w) % world.w) * (cw / world.w);
     this.ctx.drawImage(this.buffer, shift, 0, cw, this.canvas.height);
     this.ctx.drawImage(this.buffer, shift - cw, 0, cw, this.canvas.height);
+    if (view === 'wind') this.drawWind(world, shift);
+  }
+
+  // Arrows for the prescribed winds, on a sparse grid. Winds depend only on latitude (see breeze.js), so each
+  // row's arrow is the same all the way round. North-south winds are weak next to east-west ones, so their
+  // share of the arrow is stretched to be visible.
+  drawWind(world, shift) {
+    const ctx = this.ctx, cw = this.canvas.width, cell = cw / world.w;
+    const rows = Breeze.rows(world.h);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    for (let y = 1; y < world.h; y += 3) {
+      const u = rows.u[y], v = rows.v[y];
+      const speed = Math.hypot(u, v);
+      if (speed < 0.12) continue;                       // calm belts get no arrow
+      const dx = u, dy = -v * 2.5;                      // screen y points south
+      const norm = Math.hypot(dx, dy);
+      const len = cell * (1.6 + 2.8 * Math.min(1, speed)); // stronger wind, longer arrow
+      const ex = dx / norm * len / 2, ey = dy / norm * len / 2;
+      const cy = (y + 0.5) * cell;
+      for (let x = 2; x < world.w; x += 4) {
+        for (const off of [shift, shift - cw]) {
+          const cx = (x + 0.5) * cell + off;
+          if (cx < -len || cx > cw + len) continue;
+          ctx.beginPath();
+          ctx.moveTo(cx - ex, cy - ey);
+          ctx.lineTo(cx + ex, cy + ey);
+          const ang = Math.atan2(ey, ex), head = cell * 0.55;
+          ctx.moveTo(cx + ex - head * Math.cos(ang - 0.5), cy + ey - head * Math.sin(ang - 0.5));
+          ctx.lineTo(cx + ex, cy + ey);
+          ctx.lineTo(cx + ex - head * Math.cos(ang + 0.5), cy + ey - head * Math.sin(ang + 0.5));
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
   }
 }
+
+const WIND_COLOR = [150, 200, 240];
 
 // Land uses the near-black -> brown -> near-white ramp; water is shaded by depth.
 function terrainColor(world, i, out) {
@@ -93,6 +142,11 @@ function drawLegend(canvas, view) {
     if (view === 'temperature') {
       const k = Palette.tempIndex(TEMP_MIN + (x / 255) * (TEMP_MAX - TEMP_MIN));
       c = [Palette.temperature[k], Palette.temperature[k + 1], Palette.temperature[k + 2]];
+    } else if (view === 'rainfall') {
+      c = [Palette.rain[x * 3], Palette.rain[x * 3 + 1], Palette.rain[x * 3 + 2]];
+    } else if (view === 'wind') {
+      const t = x / 255;
+      c = [40 + (WIND_COLOR[0] - 40) * t, 50 + (WIND_COLOR[1] - 50) * t, 70 + (WIND_COLOR[2] - 70) * t];
     } else if (view === 'life') {
       c = x < 128 ? [20, 20, 25] : LIFE_COLOR;
     } else {
