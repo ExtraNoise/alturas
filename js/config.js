@@ -103,6 +103,20 @@ const Config = {
     { id: 'huge',  name: 'Mass-extinction impact', co2: 0.005, dust: 2, aerosol: 1, rate: 0.0001, log: true },
   ],
 
+  // --- Wind and rain (Breeze; see breeze.js) ---
+  // Diagnostic only: these maps do not feed back into the climate yet.
+  BREEZE_STRIDE: 10,              // ticks between updates (it is the costliest part of a tick; the climate barely moves in a million years)
+  BREEZE_ITERATIONS: 24,          // relaxation steps per update; the moisture field starts from the last update's
+  BREEZE_SPINUP_ITERATIONS: 150,  // the first update after oceans appear starts from nothing and needs more
+  BREEZE_COURANT_X: 0.5,          // cells the strongest east-west wind moves moisture per iteration
+  BREEZE_COURANT_Y: 0.5,          // the same for north-south wind (scaled by that wind's own strength)
+  BREEZE_CC: 0.07,                // how fast what air can hold grows with temperature (Clausius-Clapeyron, about 7% per degree C)
+  BREEZE_EVAPORATION: 0.25,       // share of the air's moisture deficit that wind over open water picks up per iteration (at wind strength 1)
+  BREEZE_ICE_EVAPORATION: 0.1,    // sea ice evaporates this fraction as much as open water
+  BREEZE_RAIN_RATE: 0.4,          // share of the excess humidity that falls per iteration
+  BREEZE_LAND_RECYCLE: 0.6,       // share of the rain on land that evaporates straight back into the air
+  BREEZE_RAIN_UNIT: 39500,        // mm per year for one unit of the model's rainfall rate (chosen so an Earth-like planet at today's Sun averages about 1000 mm)
+
   // --- Oceans ---
   BOIL_TEMP: 100,                 // above this global mean, no liquid water
   FULL_OCEAN_TEMP: 50,            // at or below this global mean, oceans reach their maximum

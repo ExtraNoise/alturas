@@ -38,6 +38,18 @@ const TEMP_STOPS = [
   [160, [255, 255, 255]],
 ];
 
+// Rainfall ramp, in mm per year: dry sand -> green -> blue -> violet. Everything at or above RAIN_MAX is the last color.
+const RAIN_MAX = 3000;
+const RAIN_STOPS = [
+  [0,    [232, 214, 160]],
+  [150,  [212, 190, 120]],
+  [400,  [170, 200, 110]],
+  [900,  [80, 170, 100]],
+  [1600, [30, 130, 130]],
+  [2400, [30, 90, 170]],
+  [3000, [60, 50, 150]],
+];
+
 const SHALLOW_WATER = [60, 130, 200];
 const DEEP_WATER = [8, 24, 90];
 const LIFE_COLOR = [90, 230, 110];
@@ -47,10 +59,16 @@ const ICE_COLOR = [236, 244, 250];
 const Palette = {
   elevation: new Uint8ClampedArray(256 * 3),                      // index = height 0..255
   temperature: new Uint8ClampedArray((TEMP_MAX - TEMP_MIN + 1) * 3), // index = degrees C - TEMP_MIN
+  rain: new Uint8ClampedArray(256 * 3),                           // index = rainfall scaled to 0..255 over 0..RAIN_MAX
 
   tempIndex(t) {
     const i = Math.round(t) - TEMP_MIN;
     return (i < 0 ? 0 : i > TEMP_MAX - TEMP_MIN ? TEMP_MAX - TEMP_MIN : i) * 3;
+  },
+
+  rainIndex(mm) {
+    const i = Math.round(mm / RAIN_MAX * 255);
+    return (i < 0 ? 0 : i > 255 ? 255 : i) * 3;
   },
 };
 
@@ -61,4 +79,7 @@ for (let h = 0; h < 256; h++) {
 for (let t = TEMP_MIN; t <= TEMP_MAX; t++) {
   const c = rampColor(TEMP_STOPS, t);
   Palette.temperature.set(c, (t - TEMP_MIN) * 3);
+}
+for (let i = 0; i < 256; i++) {
+  Palette.rain.set(rampColor(RAIN_STOPS, i / 255 * RAIN_MAX), i * 3);
 }

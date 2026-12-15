@@ -15,6 +15,7 @@ function stepWorld(world) {
   updateClimate(world);
   updateIceEvents(world);
   updateOceans(world);
+  updateBreeze(world);    // diagnostic: wind and rain maps, nothing below reads them
   updateLife(world);
   recordHistory(world);
 }

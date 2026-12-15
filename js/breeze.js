@@ -1,0 +1,197 @@
+// Breeze: wind, moisture and rainfall. Pure functions plus some state on the World; no drawing and no DOM.
+//
+// DIAGNOSTIC ONLY for now: Breeze reads the climate (temperatures, sea level, ice) and fills in maps of
+// wind and rainfall, and nothing reads them back. Temperature, albedo and the carbon cycle are exactly as
+// they were. Downpour (weathering reads rainfall) and Overcast (clouds read moisture) come next.
+//
+// A tick is 100,000 years, so everything here is an annual-mean climatology: the winds are a fixed pattern
+// by latitude, and the moisture field is the steady state that pattern settles into, not a weather forecast.
+//
+// How it works, in one paragraph. Each cell holds a moisture amount q (in units where the air at 15 C is
+// full at 1). Moisture is carried along the wind (upwind steps, so it can't overshoot), picks up more from
+// open water (faster when the air is dry and the wind blows), dries out where air sinks (the subtropics) and
+// RAINS wherever the air is too humid for its latitude. How much air can hold falls steeply with temperature
+// (about 7% per degree), so air cooled by climbing a mountain rains on the windward slope and arrives on the
+// far side dry: that is the rain shadow. Land gives back a share of what falls on it (evaporation from soil
+// and plants), so wet coasts feed damper interiors. The moisture is relaxed toward its steady state with a
+// number of iterations per update; the last one is kept as the rainfall rate.
+
+const Breeze = {
+  // ---------- Prescribed winds ----------
+  // Tables of [|latitude| in degrees, value], blended linearly. They describe the northern hemisphere and
+  // are mirrored for the southern one. Speeds are relative (1 = the strongest, in the trade and westerly belts).
+  //
+  //   U: eastward wind. Trades (easterly, negative) in the tropics, westerlies in mid-latitudes, polar
+  //      easterlies near the poles; calm in the doldrums, the horse latitudes and at the poles.
+  //   V: northward wind. Surface air flows toward the equator in the trades, poleward in the westerlies and
+  //      toward the equator again in the polar easterlies (odd across the equator: flip sign in the south).
+  U: [[0, -0.3], [10, -0.8], [20, -1.0], [30, -0.3], [35, 0], [45, 1.0], [55, 0.8], [62, 0], [70, -0.6], [80, -0.5], [90, -0.2]],
+  V: [[0, 0], [10, -0.2], [20, -0.2], [30, -0.1], [35, 0.1], [45, 0.3], [55, 0.3], [62, 0], [70, -0.2], [90, -0.2]],
+
+  // Where air sinks (the subtropical highs and the poles) it dries: this share of the moisture is lost
+  // each iteration without raining out.
+  SUBSIDENCE: [[0, 0], [10, 0], [20, 0.05], [28, 0.08], [35, 0.03], [45, 0.01], [55, 0], [65, 0.02], [90, 0.05]],
+
+  // How humid the air (as a share of full) has to be before it rains at this latitude. Lower where air is
+  // pushed upward (the equatorial convergence, the mid-latitude storm tracks), higher where it sinks.
+  RH_CRIT: [[0, 0.7], [10, 0.75], [20, 0.8], [30, 0.8], [40, 0.65], [55, 0.55], [70, 0.7], [90, 0.9]],
+
+  interp(table, lat) {
+    if (lat <= table[0][0]) return table[0][1];
+    for (let i = 1; i < table.length; i++) {
+      if (lat <= table[i][0]) {
+        const [l0, v0] = table[i - 1], [l1, v1] = table[i];
+        return v0 + (v1 - v0) * (lat - l0) / (l1 - l0);
+      }
+    }
+    return table[table.length - 1][1];
+  },
+
+  // Per-row numbers for h latitude bands, row 0 at the north pole. Cached because they only depend on h.
+  _rows: null,
+  rows(h) {
+    if (Breeze._rows && Breeze._rows.h === h) return Breeze._rows;
+    const r = { h, u: new Float64Array(h), v: new Float64Array(h), speed: new Float64Array(h),
+                stepX: new Float64Array(h), stepY: new Float64Array(h), sub: new Float64Array(h), rhCrit: new Float64Array(h) };
+    for (let y = 0; y < h; y++) {
+      const lat = 90 - 180 * (y + 0.5) / h;           // degrees, north positive
+      const a = Math.abs(lat), sign = lat >= 0 ? 1 : -1;
+      const u = Breeze.interp(Breeze.U, a), v = sign * Breeze.interp(Breeze.V, a);
+      const cosLat = Math.max(Math.cos(lat * Math.PI / 180), 0.3); // cells get narrower toward the poles
+      r.u[y] = u; r.v[y] = v; r.speed[y] = Math.hypot(u, v);
+      // Cells moved per iteration (positive = east, or toward higher row numbers = south). Kept under 1
+      // so the upwind step is a plain blend of two cells.
+      r.stepX[y] = Math.max(-0.95, Math.min(0.95, Config.BREEZE_COURANT_X * u / cosLat));
+      r.stepY[y] = Math.max(-0.95, Math.min(0.95, -Config.BREEZE_COURANT_Y * v));
+      r.sub[y] = Breeze.interp(Breeze.SUBSIDENCE, a);
+      r.rhCrit[y] = Breeze.interp(Breeze.RH_CRIT, a);
+    }
+    Breeze._rows = r;
+    return r;
+  },
+
+  // ---------- State ----------
+  initialState(w, h) {
+    const n = w * h;
+    return {
+      q: new Float32Array(n),        // moisture, in units where air at 15 C is full
+      next: new Float32Array(n),     // scratch for the upwind steps
+      rain: new Float32Array(n),     // rainfall rate of the last iteration (the map), same units per iteration
+      full: new Float32Array(n),     // what the air in each cell can hold at its temperature
+      water: new Uint8Array(n),      // 1 where the cell is open water this update
+      spun: false,                   // has the first long spin-up run yet?
+      meanRain: 0,                   // global mean rainfall, mm per year
+      landRain: 0,                   // mean over land, mm per year
+      updated: -1,                   // the tick of the last update
+    };
+  },
+
+  // Rainfall in mm per year for a cell. (The model works in relative units; BREEZE_RAIN_UNIT turns them
+  // into millimetres so that an Earth-like planet averages about a metre a year.)
+  mmPerYear(world, i) {
+    return world.breeze.rain[i] * Config.BREEZE_RAIN_UNIT;
+  },
+
+  // A short name for the wind belt at a latitude row, for the hover text.
+  beltName(world, y) {
+    const lat = Math.abs(90 - 180 * (y + 0.5) / world.h);
+    return lat < 30 ? 'trade winds' : lat < 62 ? 'westerlies' : 'polar easterlies';
+  },
+
+  // ---------- The update ----------
+  // Runs every BREEZE_STRIDE ticks (it is the costliest thing in the tick, and the climate it reads barely
+  // moves in a million years). Reads world.temp, sea level and ice; writes only world.breeze.
+  step(world) {
+    const tick = Math.round(world.year / Config.YEARS_PER_TICK);
+    const b = world.breeze;
+    if (tick % Config.BREEZE_STRIDE !== 0) return;
+    b.updated = tick;
+
+    const { w, h, height, temp, ice, seaLevel } = world;
+    const n = w * h;
+
+    if (seaLevel < 0) {                   // no oceans: nothing to evaporate, so no air moisture and no rain
+      b.q.fill(0); b.rain.fill(0); b.meanRain = 0; b.landRain = 0; b.spun = false;
+      return;
+    }
+
+    // What the air can hold, and where there is open water. Both only change between updates.
+    const cc = Config.BREEZE_CC, full = b.full, water = b.water;
+    for (let i = 0; i < n; i++) {
+      const t = temp[i] < -60 ? -60 : temp[i] > 80 ? 80 : temp[i];
+      full[i] = Math.exp(cc * (t - 15));
+      water[i] = height[i] <= seaLevel ? 1 : 0;
+    }
+
+    const rows = Breeze.rows(h);
+    const iterations = b.spun ? Config.BREEZE_ITERATIONS : Config.BREEZE_SPINUP_ITERATIONS;
+    b.spun = true;
+    const evap = Config.BREEZE_EVAPORATION, rate = Config.BREEZE_RAIN_RATE;
+    const recycle = Config.BREEZE_LAND_RECYCLE, iceEvap = Config.BREEZE_ICE_EVAPORATION;
+    let q = b.q, next = b.next;
+    const rain = b.rain;
+
+    for (let it = 0; it < iterations; it++) {
+      // Carry moisture east or west along each row (the map wraps), then north or south between rows.
+      for (let y = 0; y < h; y++) {
+        const c = rows.stepX[y], a = c < 0 ? -c : c, row = y * w;
+        for (let x = 0; x < w; x++) {
+          const from = c > 0 ? (x === 0 ? w - 1 : x - 1) : (x === w - 1 ? 0 : x + 1);
+          next[row + x] = (1 - a) * q[row + x] + a * q[row + from];
+        }
+      }
+      for (let y = 0; y < h; y++) {
+        const c = rows.stepY[y], a = c < 0 ? -c : c, row = y * w;
+        let donor = c > 0 ? y - 1 : y + 1;
+        if (donor < 0 || donor >= h) donor = y;
+        const drow = donor * w;
+        for (let x = 0; x < w; x++) q[row + x] = (1 - a) * next[row + x] + a * next[drow + x];
+      }
+
+      // Evaporation, drying and rain in each cell.
+      for (let y = 0; y < h; y++) {
+        const row = y * w, speed = rows.speed[y] * evap, keep = 1 - rows.sub[y], crit = rows.rhCrit[y];
+        for (let x = 0; x < w; x++) {
+          const i = row + x;
+          let m = q[i];
+          const cap = full[i];
+          if (water[i]) {
+            if (m < cap) m += speed * (cap - m) * (ice[i] ? iceEvap : 1); // wind over open water picks up the deficit
+          } else {
+            m += recycle * rain[i];                                        // land gives back some of what fell
+          }
+          m *= keep;
+          const limit = crit * cap;
+          let fall = 0;
+          if (m > limit) {
+            fall = rate * (m - limit);
+            if (m - fall > cap) fall = m - cap;                           // air can never stay oversaturated
+            m -= fall;
+          }
+          rain[i] = fall;
+          q[i] = m;
+        }
+      }
+    }
+
+    // Global means (area-weighted: a row near the pole is smaller).
+    const { cosCenter, areaSum } = Atmosphere.geometry(h);
+    let all = 0, land = 0, landArea = 0;
+    for (let y = 0; y < h; y++) {
+      let rowSum = 0, rowLand = 0, landCells = 0;
+      for (let i = y * w, end = i + w; i < end; i++) {
+        rowSum += rain[i];
+        if (!water[i]) { rowLand += rain[i]; landCells++; }
+      }
+      all += (rowSum / w) * cosCenter[y];
+      land += (rowLand / w) * cosCenter[y];
+      landArea += (landCells / w) * cosCenter[y];
+    }
+    b.meanRain = (all / areaSum) * Config.BREEZE_RAIN_UNIT;
+    b.landRain = landArea > 0 ? (land / landArea) * Config.BREEZE_RAIN_UNIT : 0;
+  },
+};
+
+function updateBreeze(world) {
+  Breeze.step(world);
+}
