@@ -11,10 +11,11 @@ const els = {
   statYear: $('stat-year'), statCore: $('stat-core'), statTemp: $('stat-temp'),
   statOcean: $('stat-ocean'), statLife: $('stat-life'), statSeed: $('stat-seed'),
   btnPause: $('btn-pause'), speedButtons: Array.from(document.querySelectorAll('.speed-button[data-speed]')),
-  btnMenu: $('btn-menu'),
-  btnCloseMenu: $('btn-close-menu'), mainMenuModal: $('main-menu-modal'), btnTitleScreen: $('btn-title-screen'),
+  btnPlanetSettings: $('btn-planet-settings'),
+  btnClosePlanetSettings: $('btn-close-planet-settings'), planetSettingsModal: $('planet-settings-modal'), btnTitleScreen: $('btn-title-screen'),
   btnAtmosphere: $('btn-atmosphere'),
-  selView: $('sel-view'),
+  panelEvents: $('panel-events'), btnToggleEvents: $('btn-toggle-events'),
+  viewButtons: Array.from(document.querySelectorAll('.panel-views [data-view]')),
   eventLog: $('event-log'),
 };
 
@@ -80,7 +81,7 @@ function startNewPlanet() {
 
 function backToMenu() {
   atmosphereModal.close();
-  closeMainMenu();
+  closePlanetSettings();
   setRunning(false);
   els.game.classList.add('hidden');
   els.titleScreen.classList.remove('hidden');
@@ -88,15 +89,15 @@ function backToMenu() {
   els.nameInput.value = '';
 }
 
-function closeMainMenu() {
-  els.mainMenuModal.classList.add('hidden');
-  els.btnMenu.setAttribute('aria-expanded', 'false');
+function closePlanetSettings() {
+  els.planetSettingsModal.classList.add('hidden');
+  els.btnPlanetSettings.setAttribute('aria-expanded', 'false');
 }
 
-function toggleMainMenu() {
-  const isOpen = !els.mainMenuModal.classList.contains('hidden');
-  els.mainMenuModal.classList.toggle('hidden', isOpen);
-  els.btnMenu.setAttribute('aria-expanded', String(!isOpen));
+function togglePlanetSettings() {
+  const isOpen = !els.planetSettingsModal.classList.contains('hidden');
+  els.planetSettingsModal.classList.toggle('hidden', isOpen);
+  els.btnPlanetSettings.setAttribute('aria-expanded', String(!isOpen));
 }
 
 function setRunning(value) {
@@ -114,7 +115,9 @@ function setSpeed(index) {
 
 function setView(next) {
   view = next;
-  els.selView.value = next;
+  els.viewButtons.forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.view === next));
+  });
   drawLegend(els.legend, view);
   els.legendLo.textContent = LEGEND_LABELS[view][0];
   els.legendHi.textContent = LEGEND_LABELS[view][1];
@@ -194,10 +197,16 @@ els.btnNew.addEventListener('click', openNewPlanet);
 els.newPlanetForm.addEventListener('submit', (e) => { e.preventDefault(); startNewPlanet(); });
 els.btnCloseNewPlanet.addEventListener('click', closeNewPlanet);
 els.newPlanetModal.addEventListener('pointerdown', (e) => { if (e.target === els.newPlanetModal) closeNewPlanet(); });
-els.btnMenu.addEventListener('click', toggleMainMenu);
-els.btnCloseMenu.addEventListener('click', closeMainMenu);
-els.mainMenuModal.addEventListener('pointerdown', (e) => { if (e.target === els.mainMenuModal) closeMainMenu(); });
+els.btnPlanetSettings.addEventListener('click', togglePlanetSettings);
+els.btnClosePlanetSettings.addEventListener('click', closePlanetSettings);
+els.planetSettingsModal.addEventListener('pointerdown', (e) => { if (e.target === els.planetSettingsModal) closePlanetSettings(); });
 els.btnTitleScreen.addEventListener('click', backToMenu);
+els.btnToggleEvents.addEventListener('click', () => {
+  const expanded = els.panelEvents.classList.toggle('expanded');
+  els.btnToggleEvents.setAttribute('aria-expanded', String(expanded));
+  els.btnToggleEvents.setAttribute('aria-label', expanded ? 'Collapse event history' : 'Expand event history');
+  els.btnToggleEvents.textContent = expanded ? '−' : '+';
+});
 els.btnAtmosphere.addEventListener('click', () => atmosphereModal.toggle());
 els.btnMagnifier.addEventListener('click', () => {
   magnifierActive = !magnifierActive;
@@ -209,8 +218,7 @@ els.btnPause.addEventListener('click', () => setRunning(false));
 els.speedButtons.forEach((button) => {
   button.addEventListener('click', () => setSpeed(Number(button.dataset.speed)));
 });
-els.selView.addEventListener('change', () => setView(els.selView.value));
-els.selView.addEventListener('change', () => { els.selView.blur(); });
+els.viewButtons.forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
 // Drop focus after clicking a button so the Space shortcut doesn't also "press" it.
 document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => b.blur()));
 
@@ -273,7 +281,7 @@ els.map.addEventListener('pointercancel', endDrag);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !els.newPlanetModal.classList.contains('hidden')) { closeNewPlanet(); return; }
   if (e.key === 'Escape' && atmosphereModal.isOpen) { atmosphereModal.close(); return; }
-  if (e.key === 'Escape' && !els.mainMenuModal.classList.contains('hidden')) { closeMainMenu(); return; }
+  if (e.key === 'Escape' && !els.planetSettingsModal.classList.contains('hidden')) { closePlanetSettings(); return; }
   if (!world || els.game.classList.contains('hidden')) return;
   if (e.target.tagName === 'INPUT') return;
   if (e.code === 'Space') { e.preventDefault(); setRunning(!running); }

@@ -67,28 +67,29 @@
       <aside class="panel">
         <div class="panel-section panel-controls">
           <div class="controls time-controls" role="group" aria-label="Simulation speed">
-            <button id="btn-menu" aria-haspopup="dialog" aria-controls="main-menu-modal" aria-expanded="false">Menu</button>
-            <div id="planet-name" class="planet-name-display" aria-label="Planet name"></div>
+            <button id="btn-planet-settings" aria-haspopup="dialog" aria-controls="planet-settings-modal" aria-expanded="false">⚙️</button>
+            <div id="planet-name-box" class="planet-name-box" aria-label="Planet name and age">
+              <div id="planet-name" class="planet-name-display"></div>
+              <div class="planet-age"><span>Age</span><strong id="stat-year">0 years</strong></div>
+            </div>
             <button id="btn-pause" class="speed-button" aria-label="Pause simulation" title="Pause" aria-pressed="true">⏸︎</button>
             <button class="speed-button" data-speed="0" aria-label="Run at 1 tick per second" title="1 tick/s" aria-pressed="false">1</button>
             <button class="speed-button" data-speed="1" aria-label="Run at 10 ticks per second" title="10 ticks/s" aria-pressed="false">2</button>
             <button class="speed-button" data-speed="2" aria-label="Run at 100 ticks per second" title="100 ticks/s" aria-pressed="false">3</button>
             <button class="speed-button" data-speed="3" aria-label="Run at 1000 ticks per second" title="1000 ticks/s" aria-pressed="false">4</button>
           </div>
-          <div class="controls">
-            <label>View
-              <select id="sel-view">
-                <option value="elevation">Elevation</option>
-                <option value="temperature">Temperature</option>
-                <option value="rainfall">Rainfall</option>
-                <option value="wind">Wind</option>
-                <option value="life">Life</option>
-              </select>
-            </label>
-          </div>
         </div>
 
-        <div class="panel-section panel-events">
+        <nav class="panel-section panel-views" aria-label="Map view">
+          <button class="map-nav-button" type="button" data-view="elevation" aria-label="Elevation" title="Elevation" aria-pressed="true">⛰️</button>
+          <button class="map-nav-button" type="button" data-view="temperature" aria-label="Temperature" title="Temperature" aria-pressed="false">🌡️</button>
+          <button class="map-nav-button" type="button" data-view="rainfall" aria-label="Rainfall" title="Rainfall" aria-pressed="false">🌧️</button>
+          <button class="map-nav-button" type="button" data-view="wind" aria-label="Wind" title="Wind" aria-pressed="false">🌀</button>
+          <button class="map-nav-button" type="button" data-view="life" aria-label="Life" title="Life" aria-pressed="false">🦀</button>
+        </nav>
+
+        <div class="panel-section panel-events" id="panel-events">
+          <button id="btn-toggle-events" class="events-toggle" type="button" aria-label="Expand event history" aria-expanded="false">+</button>
           <h2>Events</h2>
           <ul id="event-log"></ul>
         </div>
@@ -98,15 +99,14 @@
   </section>
 
   <!-- Game modals live outside the scrolling game screen so they stay put when it is scrolled. -->
-  <div id="main-menu-modal" class="modal-backdrop hidden" role="presentation">
-    <section class="modal main-menu-modal" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
+  <div id="planet-settings-modal" class="modal-backdrop hidden" role="presentation">
+    <section class="modal planet-settings-modal" role="dialog" aria-modal="true" aria-labelledby="planet-settings-title">
       <header class="modal-header">
-        <h2 id="main-menu-title">Planet Menu</h2>
-        <button id="btn-close-menu" class="modal-close" aria-label="Close">×</button>
+        <h2 id="planet-settings-title">Planet Settings</h2>
+        <button id="btn-close-planet-settings" class="modal-close" aria-label="Close">×</button>
       </header>
-      <div class="modal-body main-menu-modal-body">
+      <div class="modal-body planet-settings-modal-body">
         <div class="panel-section panel-stats">
-          <div class="stat"><span>Age</span><strong id="stat-year">0 years</strong></div>
           <div class="stat"><span>Core heat</span><strong id="stat-core">100%</strong></div>
           <div class="stat"><span>Mean temp</span><strong id="stat-temp">-</strong></div>
           <div class="stat"><span>Ocean cover</span><strong id="stat-ocean">0%</strong></div>
