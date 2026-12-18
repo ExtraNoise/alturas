@@ -48,7 +48,7 @@ class World {
     this.atmo = Atmosphere.initialState(); // partial pressures in bar; see atmosphere.js
     this.pulse = Pulse.initialState();   // the veil of aerosols and dust and the cooling it causes (pulse.js)
     this.naturalPulses = Config.NATURAL_PULSES; // do volcanoes and meteors happen by themselves?
-    this.breeze = Breeze.initialState(this.w, this.h); // wind and rain maps (breeze.js); diagnostic, nothing reads them back
+    this.breeze = Breeze.initialState(this.w, this.h); // wind, rain and cloud maps (breeze.js); the carbon cycle (weathering) and the albedo (clouds) read them
     this.pulses = [];                    // { year, source, label, co2, aerosol, dust } for the notable events (graph markers)
     this.luminosity = 1;                 // Sol's brightness relative to today
     this.solarConstant = Config.SOLAR_CONSTANT; // W/m^2 reaching the planet

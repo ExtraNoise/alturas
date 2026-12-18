@@ -46,7 +46,10 @@ const Config = {
   OCEAN_ALBEDO: 0.06,            // open water is dark
   SEA_ICE_ALBEDO: 0.55,          // ice over water
   SNOW_ALBEDO: 0.7,              // ice and snow over land
-  CLOUD_ALBEDO: 0.23,            // a fixed cloud deck until Breeze brings real clouds (with the values above, an ocean planet reflects 0.30)
+  CLOUD_ALBEDO: 0.23,            // the uniform cloud deck; with the values above an ice-free ocean planet reflects 0.30. Overcast moves clouds around but keeps the planet's albedo as if the deck were this even
+  CLOUD_RH_MIN: 0.4,             // Overcast: relative humidity below which a cell is clear; cover rises linearly to full at saturation
+  CLOUD_LOCAL_CONTRAST: 1,       // Overcast: 0 = the same cloud albedo along a latitude row, 1 = in proportion to cover within the row (each row's albedo is kept either way)
+  CLOUD_MAX_ALBEDO: 0.7,         // Overcast: thickest cloud; contrast is eased in rows with few humid cells so no cell passes this
   ICE_FORM_TEMP: -12,            // degrees C: a bare cell colder than this freezes over
   ICE_MELT_TEMP: -7,             // degrees C: an icy cell stays frozen until warmer than this
   ICE_MAX_PASSES: 60,            // safety cap on the ice-albedo solve (a runaway freeze advances about one latitude band a pass)

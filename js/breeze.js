@@ -1,8 +1,9 @@
 // Breeze: wind, moisture and rainfall. Pure functions plus some state on the World; no drawing and no DOM.
 //
 // Breeze reads the climate (temperatures, sea level, ice) and fills in maps of wind and rainfall. Temperature
-// and albedo do not read them back. Downpour (done) lets the carbon cycle read WHERE it rains: each ice-free
-// land cell gets a weathering weight (see updateWeathering). Overcast (clouds read moisture) comes next.
+// do not read the wind or rain back. Downpour lets the carbon cycle read WHERE it rains: each ice-free land cell
+// gets a weathering weight (see updateWeathering). Overcast lets the albedo read WHERE the air is humid: each
+// cell gets a cloud albedo (see updateClouds).
 //
 // A tick is 100,000 years, so everything here is an annual-mean climatology: the winds are a fixed pattern
 // by latitude, and the moisture field is the steady state that pattern settles into, not a weather forecast.
@@ -82,6 +83,12 @@ const Breeze = {
       spun: false,                   // has the first long spin-up run yet?
       weather: new Float32Array(n),  // Downpour: weathering weight per cell (0 on water and ice; 1 = the land average of a default planet)
       weatherFactor: 1,              // Downpour: area-weighted mean of `weather` over ice-free land; scales the carbon cycle's weathering
+      cover: new Float32Array(n),    // Overcast: how cloudy the sky is, 0..1, from humidity (display; nothing in the climate reads it)
+      cloud: new Float32Array(n),    // Overcast: the albedo of the clouds in each cell (what albedo.js reads; each row's albedo matches the even deck)
+      cloudy: false,                 // Overcast: false while there is no moisture; albedo then uses the uniform deck
+      cloudMin: 0, cloudMax: 0,      // Overcast: range of `cloud`, for the readout
+      cloudScale: 1,                 // Overcast: average scale applied to the patchy deck to keep each row's albedo (just under 1)
+      surf: new Float64Array(w),     // Overcast: scratch, surface albedo of each cell in the row being scaled
       meanRain: 0,                   // global mean rainfall, mm per year
       landRain: 0,                   // mean over land, mm per year
       updated: -1,                   // the tick of the last update
@@ -113,7 +120,7 @@ const Breeze = {
     const n = w * h;
 
     if (seaLevel < 0) {                   // no oceans: nothing to evaporate, so no air moisture and no rain
-      b.q.fill(0); b.rain.fill(0); b.weather.fill(0); b.weatherFactor = 1; b.meanRain = 0; b.landRain = 0; b.spun = false;
+      b.q.fill(0); b.rain.fill(0); b.weather.fill(0); b.weatherFactor = 1; b.cloudy = false; b.meanRain = 0; b.landRain = 0; b.spun = false;
       return;
     }
 
@@ -192,6 +199,81 @@ const Breeze = {
     b.meanRain = (all / areaSum) * Config.BREEZE_RAIN_UNIT;
     b.landRain = landArea > 0 ? (land / landArea) * Config.BREEZE_RAIN_UNIT : 0;
     Breeze.updateWeathering(world);
+    Breeze.updateClouds(world);
+  },
+
+  // Overcast: clouds from humidity. Two maps come out of one calculation.
+  //   cover  how cloudy the sky is, 0..1: `clamp((RH - CLOUD_RH_MIN) / (1 - CLOUD_RH_MIN))` with RH = moisture over what
+  //          the air can hold there. Raining air is humid, so cover follows the rain, but it is smooth where the rain
+  //          map is sparse. It keeps the full pattern (wet tropics, clear subtropics, storm tracks, windward coasts,
+  //          dry interiors) and is what a cloud view or the later cutaway should draw. Nothing in the climate reads it.
+  //   cloud  the albedo of the clouds in each cell, which is what albedo.js reads. Within a latitude row it follows
+  //          cover (CLOUD_LOCAL_CONTRAST: 0 = even, 1 = in proportion), then each row is scaled so that the row's albedo
+  //          comes out exactly as under the even CLOUD_ALBEDO deck on the same surfaces (a patchy deck reflects slightly
+  //          more than an even one, because a cloud's reflection is convex in its thickness, so the scale is a few
+  //          percent below 1).
+  // Why the climate must not feel the pattern. The energy balance is by latitude and has no cloud longwave effect,
+  // which in reality cancels most of what tropical clouds do to sunlight, so letting cover move row albedos would
+  // cool the tropics by degrees and undo the pole-to-equator gap that HEAT_DIFFUSION was tuned for. Holding each
+  // row's albedo also keeps the global mean and the ice calibrations exactly where they were (a first version that
+  // only matched the planet-wide albedo let the ice ratchet and drifted the young planet 0.6 C cooler). So the
+  // tuned clouds (0.23), the runaway onset and the ice thresholds hold at every update, and the albedo only feels
+  // clouds through the ice and surface mix that follows from them. A row with few humid cells would push them past
+  // CLOUD_MAX_ALBEDO, so that row's local contrast is eased (never raised). With no moisture the deck is uniform.
+  updateClouds(world) {
+    const b = world.breeze, { w, h, height, ice, seaLevel } = world, q = b.q, full = b.full, cover = b.cover, cloud = b.cloud;
+    const sf = world.albedoSurfaces;
+    const r0 = Config.CLOUD_RH_MIN, inv = 1 / (1 - r0);
+    const base = Config.CLOUD_ALBEDO, kl = Config.CLOUD_LOCAL_CONTRAST, cap = Config.CLOUD_MAX_ALBEDO;
+    let any = 0;
+    for (let i = 0, n = w * h; i < n; i++) {
+      const g = (q[i] / full[i] - r0) * inv;
+      cover[i] = g < 0 ? 0 : g > 1 ? 1 : g;
+      any += cover[i];
+    }
+    if (!(any > 1e-6)) { b.cloudy = false; return; }
+
+    let lo = 1, hi = 0, scaleSum = 0;
+    for (let y = 0; y < h; y++) {
+      const row = y * w, end = row + w;
+      let rowCover = 0, top = 0;
+      for (let i = row; i < end; i++) { rowCover += cover[i]; if (cover[i] > top) top = cover[i]; }
+      rowCover /= w;
+      // Shape within the row: 1 on average, more where cover is above the row's mean.
+      let k = 0;
+      if (rowCover > 1e-9) {
+        k = kl;
+        const spread = top / rowCover;
+        if (spread > 1) k = Math.min(k, Math.max(0, (cap / base - 1) / (spread - 1)));
+      }
+      for (let i = row; i < end; i++) cloud[i] = k > 0 ? 1 + k * (cover[i] / rowCover - 1) : 1;
+
+      // The albedo this row would have under the even deck, then the scale that gives it under the patchy one.
+      let target = 0;
+      const surf = b.surf;
+      for (let i = row; i < end; i++) {
+        const wet = seaLevel >= 0 && height[i] <= seaLevel;
+        const sv = wet ? (ice[i] ? sf.seaIce : sf.ocean) : (ice[i] ? sf.snow : sf.land);
+        surf[i - row] = sv;
+        target += Albedo.underCloud(base, sv);
+      }
+      let a = 0.3, z = 1.3;
+      for (let it = 0; it < 8; it++) {
+        const mid = (a + z) / 2;
+        let sum = 0;
+        for (let i = row, j = 0; i < end; i++, j++) sum += Albedo.underCloud(base * mid * cloud[i], surf[j]);
+        if (sum > target) z = mid; else a = mid;
+      }
+      const beta = (a + z) / 2;
+      scaleSum += beta;
+      for (let i = row; i < end; i++) {
+        const c = Math.min(base * beta * cloud[i], cap);
+        cloud[i] = c;
+        if (c < lo) lo = c;
+        if (c > hi) hi = c;
+      }
+    }
+    b.cloudy = true; b.cloudMin = lo; b.cloudMax = hi; b.cloudScale = scaleSum / h;
   },
 
   // Downpour: where rain falls decides where rock weathers. Only the DISTRIBUTION is used, never the amount:

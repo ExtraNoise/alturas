@@ -8,8 +8,9 @@
 //   sea ice        Config.SEA_ICE_ALBEDO     ice over water
 //   snow           Config.SNOW_ALBEDO        ice over land
 //
-// ...all seen through a constant cloud deck (Config.CLOUD_ALBEDO) that reflects some light on the
-// way in and bounces some of the surface's light back down. Clouds become dynamic in Breeze.
+// ...all seen through a cloud deck that reflects some light on the way in and bounces some of
+// the surface's light back down. Its average is Config.CLOUD_ALBEDO. Where there is moisture (Breeze)
+// each cell has its own cloud albedo, world.breeze.cloud (Overcast); with no ocean the deck is uniform.
 //
 // The player's control is one number, the albedo of bare land. Moving it moves every surface
 // type together (see `controlled`), so one slider can darken or whiten the whole planet,
@@ -31,12 +32,16 @@ const Albedo = {
     return control <= d ? base * (control / d) : base + (1 - base) * (control - d) / (1 - d);
   },
 
-  // What a patch of ground reflects as seen from space, clouds included. The standard
+  // What a patch of ground reflects as seen from space under a cloud of albedo `c`. The standard
   // one-layer sum: the cloud reflects `c`, the rest passes down, the ground reflects some of
   // it, and some of that is reflected by the cloud again, and so on.
-  underClouds(surface) {
-    const c = Config.CLOUD_ALBEDO;
+  underCloud(c, surface) {
     return c + ((1 - c) * (1 - c) * surface) / (1 - c * surface);
+  },
+
+  // The same under the average deck. Used for the uniform case and for the reference state (wetAlbedo).
+  underClouds(surface) {
+    return Albedo.underCloud(Config.CLOUD_ALBEDO, surface);
   },
 
   // Works out this tick's albedo for each kind of ground from the player's control:
@@ -70,10 +75,13 @@ const Albedo = {
   bandAlbedos(world) {
     const { w, h, height, ice, bandAlbedo, seaLevel } = world;
     const { land, ocean, seaIce, snow } = world.albedoPatches;
+    const sf = world.albedoSurfaces, cloud = world.breeze.cloudy ? world.breeze.cloud : null;
     for (let y = 0; y < h; y++) {
       let sum = 0;
       for (let i = y * w, end = i + w; i < end; i++) {
-        sum += (seaLevel >= 0 && height[i] <= seaLevel) ? (ice[i] ? seaIce : ocean) : (ice[i] ? snow : land);
+        const wet = seaLevel >= 0 && height[i] <= seaLevel;
+        sum += cloud ? Albedo.underCloud(cloud[i], wet ? (ice[i] ? sf.seaIce : sf.ocean) : (ice[i] ? sf.snow : sf.land))
+                     : wet ? (ice[i] ? seaIce : ocean) : (ice[i] ? snow : land);
       }
       bandAlbedo[y] = sum / w;
     }
@@ -97,6 +105,7 @@ const Albedo = {
   step(world, coreTemp, seaFloor, mode) {
     const { w, h, height, temp, bandTemp, ice, iceStart, nextBandAlbedo, rowTemp, rowIce, seaLevel } = world;
     const { land, ocean, seaIce, snow } = world.albedoPatches;
+    const sf = world.albedoSurfaces, cloud = world.breeze.cloudy ? world.breeze.cloud : null;
     const form = Config.ICE_FORM_TEMP, melt = Config.ICE_MELT_TEMP;
     const lapse = Config.LAPSE_TEMP / 255;
     let gained = 0, lost = 0;
@@ -122,7 +131,9 @@ const Albedo = {
           }
         }
         iceCount += iced;
-        albedoSum += (seaLevel >= 0 && height[i] <= seaLevel) ? (iced ? seaIce : ocean) : (iced ? snow : land);
+        const wet = seaLevel >= 0 && height[i] <= seaLevel;
+        albedoSum += cloud ? Albedo.underCloud(cloud[i], wet ? (iced ? sf.seaIce : sf.ocean) : (iced ? sf.snow : sf.land))
+                           : wet ? (iced ? seaIce : ocean) : (iced ? snow : land);
       }
       rowTemp[y] = tempSum;
       rowIce[y] = iceCount;

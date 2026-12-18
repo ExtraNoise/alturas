@@ -83,8 +83,8 @@ class AtmosphereModal {
           <div class="stat"><span>Open water</span><strong data-f="alb-ocean"></strong></div>
           <div class="stat"><span>Sea ice</span><strong data-f="alb-seaice"></strong></div>
           <div class="stat"><span>Snow on land</span><strong data-f="alb-snow"></strong></div>
-          <div class="stat"><span>Cloud deck</span><strong data-f="alb-cloud"></strong></div>
-          <p class="hint">Ground rows are the surface alone; the planet includes clouds.</p>
+          <div class="stat"><span>Clouds</span><strong data-f="alb-cloud"></strong></div>
+          <p class="hint">Ground rows are the surface alone; the planet includes clouds. Clouds gather where the air is humid, thin over dry land. Each latitude row reflects as much as under an even 0.23 deck, so they shift the map, not the climate.</p>
         </section>
 
         <section class="modal-section">
@@ -209,7 +209,8 @@ class AtmosphereModal {
     f['alb-ocean'].textContent = surf.ocean.toFixed(2);
     f['alb-seaice'].textContent = surf.seaIce.toFixed(2);
     f['alb-snow'].textContent = surf.snow.toFixed(2);
-    f['alb-cloud'].textContent = Config.CLOUD_ALBEDO.toFixed(2) + ' (fixed)';
+    const bz = world.breeze;
+    f['alb-cloud'].textContent = bz.cloudy ? bz.cloudMin.toFixed(2) + '\u2013' + bz.cloudMax.toFixed(2) + ' by cell' : Config.CLOUD_ALBEDO.toFixed(2) + ' (even, no moisture yet)';
 
     f.mean.textContent = formatTemp(world.meanTemp);
     f.eq.textContent = formatTemp(world.equatorTemp);
