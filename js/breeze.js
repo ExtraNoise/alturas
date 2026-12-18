@@ -1,8 +1,8 @@
 // Breeze: wind, moisture and rainfall. Pure functions plus some state on the World; no drawing and no DOM.
 //
-// DIAGNOSTIC ONLY for now: Breeze reads the climate (temperatures, sea level, ice) and fills in maps of
-// wind and rainfall, and nothing reads them back. Temperature, albedo and the carbon cycle are exactly as
-// they were. Downpour (weathering reads rainfall) and Overcast (clouds read moisture) come next.
+// Breeze reads the climate (temperatures, sea level, ice) and fills in maps of wind and rainfall. Temperature
+// and albedo do not read them back. Downpour (done) lets the carbon cycle read WHERE it rains: each ice-free
+// land cell gets a weathering weight (see updateWeathering). Overcast (clouds read moisture) comes next.
 //
 // A tick is 100,000 years, so everything here is an annual-mean climatology: the winds are a fixed pattern
 // by latitude, and the moisture field is the steady state that pattern settles into, not a weather forecast.
@@ -80,6 +80,8 @@ const Breeze = {
       full: new Float32Array(n),     // what the air in each cell can hold at its temperature
       water: new Uint8Array(n),      // 1 where the cell is open water this update
       spun: false,                   // has the first long spin-up run yet?
+      weather: new Float32Array(n),  // Downpour: weathering weight per cell (0 on water and ice; 1 = the land average of a default planet)
+      weatherFactor: 1,              // Downpour: area-weighted mean of `weather` over ice-free land; scales the carbon cycle's weathering
       meanRain: 0,                   // global mean rainfall, mm per year
       landRain: 0,                   // mean over land, mm per year
       updated: -1,                   // the tick of the last update
@@ -111,7 +113,7 @@ const Breeze = {
     const n = w * h;
 
     if (seaLevel < 0) {                   // no oceans: nothing to evaporate, so no air moisture and no rain
-      b.q.fill(0); b.rain.fill(0); b.meanRain = 0; b.landRain = 0; b.spun = false;
+      b.q.fill(0); b.rain.fill(0); b.weather.fill(0); b.weatherFactor = 1; b.meanRain = 0; b.landRain = 0; b.spun = false;
       return;
     }
 
@@ -189,6 +191,42 @@ const Breeze = {
     }
     b.meanRain = (all / areaSum) * Config.BREEZE_RAIN_UNIT;
     b.landRain = landArea > 0 ? (land / landArea) * Config.BREEZE_RAIN_UNIT : 0;
+    Breeze.updateWeathering(world);
+  },
+
+  // Downpour: where rain falls decides where rock weathers. Only the DISTRIBUTION is used, never the amount:
+  // the carbon cycle's temperature law already says "warmer means wetter", and feeding absolute rain in as well
+  // would count that twice and move the tuned thermostat. So each ice-free land cell's rain is taken relative to
+  // the mean over ice-free land (x, mean 1) and passed through a saturating curve, x / (x + S), scaled to
+  // 1 at x = 1. A wet coast gains less than a dry interior loses, so a planet with a big dry interior weathers
+  // a little less in total. Dry land keeps WEATHERING_DRY_FLOOR of the rate (Breeze's last iteration rains on only
+  // about a third of ice-free land, so a hard zero would make most rock inert). WEATHERING_RAIN_NORM sets default
+  // planets to average 1. Ground under ice or water does not weather (weight 0), as before. If it rains
+  // nowhere the weights fall back to uniform.
+  updateWeathering(world) {
+    const b = world.breeze, { w, h, ice } = world, water = b.water, rain = b.rain, wt = b.weather;
+    const { cosCenter } = Atmosphere.geometry(h);
+    let sum = 0, area = 0;
+    for (let y = 0; y < h; y++) {
+      for (let i = y * w, end = i + w; i < end; i++) {
+        if (water[i] || ice[i]) continue;
+        sum += rain[i] * cosCenter[y]; area += cosCenter[y];
+      }
+    }
+    wt.fill(0);
+    b.weatherFactor = 1;
+    if (area <= 0) return;
+    const S = Config.WEATHERING_RAIN_HALF, F = Config.WEATHERING_DRY_FLOOR, norm = Config.WEATHERING_RAIN_NORM, mean = sum / area;
+    let total = 0;
+    for (let y = 0; y < h; y++) {
+      for (let i = y * w, end = i + w; i < end; i++) {
+        if (water[i] || ice[i]) continue;
+        const x = mean > 0 ? rain[i] / mean : 1;
+        const v = mean > 0 ? (F + (1 - F) * (1 + S) * x / (x + S)) / norm : 1 / norm;
+        wt[i] = v; total += v * cosCenter[y];
+      }
+    }
+    b.weatherFactor = total / area;
   },
 };
 

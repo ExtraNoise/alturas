@@ -37,11 +37,13 @@ class AtmosphereModal {
           <h3>Carbon cycle <em>(bar of CO\u2082 per million years)</em></h3>
           <div class="stat"><span>Volcanic outgassing</span><strong data-f="c-out"></strong></div>
           <div class="stat"><span>Rock weathering</span><strong data-f="c-weather"></strong></div>
+          <div class="stat"><span>Rain share of land</span><strong data-f="c-rain"></strong></div>
           <div class="stat"><span>Buried by life</span><strong data-f="c-bury"></strong></div>
           <div class="stat"><span>Dissolved in ocean</span><strong data-f="c-ocean"></strong></div>
           <div class="stat"><span>Locked in rock</span><strong data-f="c-rock"></strong></div>
           <p class="hint">Warm, wet planets weather faster and pull CO\u2082 down; cold ones let it build up.
-            That is the thermostat. Without oceans, or under ice, there is no weathering.</p>
+            That is the thermostat. Without oceans, or under ice, there is no weathering. Rain share of land is how well the
+            rain falls on the rock: 100% matches a default planet, less means a dry interior is holding weathering back.</p>
         </section>
       </div>
 
@@ -226,6 +228,7 @@ class AtmosphereModal {
     const c = world.carbon;
     f['c-out'].textContent = c.outgassing.toFixed(3);
     f['c-weather'].textContent = c.weathering.toFixed(3);
+    f['c-rain'].textContent = Math.round(world.breeze.weatherFactor * 100) + '%';
     f['c-bury'].textContent = c.burial.toFixed(3);
     f['c-ocean'].textContent = formatBar(Math.max(0, c.mobile - a.pCO2)) ;
     f['c-rock'].textContent = formatBar(c.buriedCarbonate + c.buriedOrganic);

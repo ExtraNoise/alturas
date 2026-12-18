@@ -66,6 +66,9 @@ const Config = {
   WEATHERING_CO2_EXPONENT: 0.3,   // weathering speeds up with CO2 as (CO2 / reference) ^ this
   WEATHERING_TEMP_SCALE: 13.7,    // degrees C of warming that multiplies weathering by e (about 2.7)
   WEATHERING_MAX_BOOST: 30,       // cap on how much heat can speed up weathering
+  WEATHERING_RAIN_HALF: 1,        // Downpour: land weathers as x / (x + this), x = a cell's rain relative to the ice-free land mean. Lower = saturates sooner (rainy coasts gain less, dry interiors lose less)
+  WEATHERING_DRY_FLOOR: 0.15,     // Downpour: share of its weathering that land keeps with no rain at all (dew, groundwater, the rain the last iteration happened to miss). Breeze rains on only about a third of the ice-free land in any one iteration, so without a floor most land would weather nothing
+  WEATHERING_RAIN_NORM: 0.49,       // Downpour: divides the rain weights so default planets average 1, i.e. weather as much as before (set from the calibration runs)
   OCEAN_CARBON_RATIO: 50,         // a full ocean holds this many times the carbon in the air above it
   LIFE_BURIAL: 0.2,               // share of volcanic output that a fully colonised ocean buries as organic carbon
   LIFE_BURIAL_HALF_PRESSURE: 0.0001, // bar of CO2 at which life's burial runs at half speed (thin air starves it)

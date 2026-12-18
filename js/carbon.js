@@ -3,7 +3,8 @@
 //   Source:  volcanoes outgas CO2 at a steady rate (tectonics will drive this later).
 //   Sink 1:  rock weathering locks CO2 away as carbonate rock. It speeds up when the planet is
 //            warmer, when the air holds more CO2, and when there is both land and rain (and bare
-//            rock: ground under ice does not weather). That is
+//            rock: ground under ice does not weather). Where on land it rains (Breeze) sets how much
+//            of that land really weathers: dry interiors weather less than wet coasts. That is
 //            the thermostat: warm planet -> more weathering -> less CO2 -> cooler planet, and
 //            the reverse. It needs liquid water, so a planet with no oceans has no thermostat.
 //   Sink 2:  life buries a little organic carbon (it does not release oxygen yet; that is part
@@ -23,7 +24,8 @@ const Carbon = {
   },
 
   // How much surface there is for rain to work on, relative to a full-ocean planet:
-  // more land helps, but land only weathers if oceans supply rain (stand-in until Breeze).
+  // more land helps, but land only weathers if oceans supply rain. This is the global moisture-supply
+  // term; Breeze's rain map then says where on that land it counts (world.breeze.weatherFactor).
   weatheringArea(oceanFraction) {
     const m = Config.MAX_OCEAN_FRACTION;
     const wet = Math.min(1, oceanFraction / m);
@@ -64,7 +66,7 @@ function updateCarbon(world) {
 
   const ctx = {
     share: Carbon.atmosphereShare(world.oceanFraction),
-    area: Carbon.weatheringArea(world.oceanFraction) * (1 - world.iceFraction),
+    area: Carbon.weatheringArea(world.oceanFraction) * (1 - world.iceFraction) * world.breeze.weatherFactor, // Downpour: rain distribution
     lifeShare: oceanCells > 0 ? clamp(world.lifeCount / oceanCells, 0, 1) : 0,
     solarConstant: Config.SOLAR_CONSTANT * Atmosphere.luminosity(world.year),
     albedo: world.planetaryAlbedo, // from the last climate solve; the ice-albedo feedback is not part of this solve
