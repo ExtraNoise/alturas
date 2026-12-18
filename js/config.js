@@ -124,7 +124,7 @@ const Config = {
   BREEZE_RAIN_SOFTNESS: 0.1,      // Drizzle: width of the rain ramp, as a share of what the air can hold (0 = the old hard limit)
   BREEZE_BELT_SWING: 8,           // Drizzle: degrees the wind and rain belts swing north and south across updates (stands in for the seasons)
   BREEZE_WOBBLE_PHASES: 6,        // Drizzle: updates in one swing; the rain map is their running average (a share 1/this of each update)
-  BREEZE_RAIN_UNIT: 32400,        // mm per year for one unit of the model's rainfall rate (chosen so an Earth-like planet at today's Sun averages about 1000 mm)
+  BREEZE_RAIN_UNIT: 28600,        // mm per year for one unit of the model's rainfall rate (chosen so an Earth-like planet at today's Sun averages about 1000 mm)
 
   // --- Oceans ---
   BOIL_TEMP: 100,                 // above this global mean, no liquid water
