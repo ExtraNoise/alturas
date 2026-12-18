@@ -71,7 +71,7 @@ const Config = {
   WEATHERING_MAX_BOOST: 30,       // cap on how much heat can speed up weathering
   WEATHERING_RAIN_HALF: 1,        // Downpour: land weathers as x / (x + this), x = a cell's rain relative to the ice-free land mean. Lower = saturates sooner (rainy coasts gain less, dry interiors lose less)
   WEATHERING_DRY_FLOOR: 0.15,     // Downpour: share of its weathering that land keeps with no rain at all (dew, groundwater, the rain the last iteration happened to miss). Breeze rains on only about a third of the ice-free land in any one iteration, so without a floor most land would weather nothing
-  WEATHERING_RAIN_NORM: 0.49,       // Downpour: divides the rain weights so default planets average 1, i.e. weather as much as before (set from the calibration runs)
+  WEATHERING_RAIN_NORM: 0.71,       // Downpour: divides the rain weights so default planets average 1, i.e. weather as much as before (set from the calibration runs)
   OCEAN_CARBON_RATIO: 50,         // a full ocean holds this many times the carbon in the air above it
   LIFE_BURIAL: 0.2,               // share of volcanic output that a fully colonised ocean buries as organic carbon
   LIFE_BURIAL_HALF_PRESSURE: 0.0001, // bar of CO2 at which life's burial runs at half speed (thin air starves it)
@@ -121,7 +121,10 @@ const Config = {
   BREEZE_ICE_EVAPORATION: 0.1,    // sea ice evaporates this fraction as much as open water
   BREEZE_RAIN_RATE: 0.4,          // share of the excess humidity that falls per iteration
   BREEZE_LAND_RECYCLE: 0.6,       // share of the rain on land that evaporates straight back into the air
-  BREEZE_RAIN_UNIT: 39500,        // mm per year for one unit of the model's rainfall rate (chosen so an Earth-like planet at today's Sun averages about 1000 mm)
+  BREEZE_RAIN_SOFTNESS: 0.1,      // Drizzle: width of the rain ramp, as a share of what the air can hold (0 = the old hard limit)
+  BREEZE_BELT_SWING: 8,           // Drizzle: degrees the wind and rain belts swing north and south across updates (stands in for the seasons)
+  BREEZE_WOBBLE_PHASES: 6,        // Drizzle: updates in one swing; the rain map is their running average (a share 1/this of each update)
+  BREEZE_RAIN_UNIT: 32400,        // mm per year for one unit of the model's rainfall rate (chosen so an Earth-like planet at today's Sun averages about 1000 mm)
 
   // --- Oceans ---
   BOIL_TEMP: 100,                 // above this global mean, no liquid water

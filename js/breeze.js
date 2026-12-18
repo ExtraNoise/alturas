@@ -15,7 +15,13 @@
 // (about 7% per degree), so air cooled by climbing a mountain rains on the windward slope and arrives on the
 // far side dry: that is the rain shadow. Land gives back a share of what falls on it (evaporation from soil
 // and plants), so wet coasts feed damper interiors. The moisture is relaxed toward its steady state with a
-// number of iterations per update; the last one is kept as the rainfall rate.
+// number of iterations per update; the last one is the rainfall rate of that update.
+//
+// Drizzle (what makes the rain map gradual). Rain switches on softly as the air nears its limit (a softplus, not a
+// step), so humid air drizzles a little before it pours and no cell is exactly dry. And the belts (winds, drying,
+// rain limit) are swung a few degrees north and south from one update to the next, as the seasons would, and the
+// rainfall map is the running average of the updates. With fixed belts and a hard limit the bands came out razor
+// sharp: on an Earth-like planet 47% of ocean and 68% of land cells read exactly zero.
 
 const Breeze = {
   // ---------- Prescribed winds ----------
@@ -48,15 +54,20 @@ const Breeze = {
     return table[table.length - 1][1];
   },
 
-  // Per-row numbers for h latitude bands, row 0 at the north pole. Cached because they only depend on h.
-  _rows: null,
-  rows(h) {
-    if (Breeze._rows && Breeze._rows.h === h) return Breeze._rows;
+  // Per-row numbers for h latitude bands, row 0 at the north pole. `shift` swings every belt that many degrees
+  // north (negative = south): the tables are read at latitude - shift, signed, so the belts cross the equator
+  // like the real ones do. Cached because they only depend on h and the shift.
+  _rows: new Map(),
+  rows(h, shift = 0) {
+    const key = h + '|' + shift;
+    const cached = Breeze._rows.get(key);
+    if (cached) return cached;
     const r = { h, u: new Float64Array(h), v: new Float64Array(h), speed: new Float64Array(h),
                 stepX: new Float64Array(h), stepY: new Float64Array(h), sub: new Float64Array(h), rhCrit: new Float64Array(h) };
     for (let y = 0; y < h; y++) {
       const lat = 90 - 180 * (y + 0.5) / h;           // degrees, north positive
-      const a = Math.abs(lat), sign = lat >= 0 ? 1 : -1;
+      const beltLat = lat - shift;                    // where this row sits relative to the (shifted) belts
+      const a = Math.abs(beltLat), sign = beltLat >= 0 ? 1 : -1;
       const u = Breeze.interp(Breeze.U, a), v = sign * Breeze.interp(Breeze.V, a);
       const cosLat = Math.max(Math.cos(lat * Math.PI / 180), 0.3); // cells get narrower toward the poles
       r.u[y] = u; r.v[y] = v; r.speed[y] = Math.hypot(u, v);
@@ -67,7 +78,7 @@ const Breeze = {
       r.sub[y] = Breeze.interp(Breeze.SUBSIDENCE, a);
       r.rhCrit[y] = Breeze.interp(Breeze.RH_CRIT, a);
     }
-    Breeze._rows = r;
+    Breeze._rows.set(key, r);
     return r;
   },
 
@@ -77,7 +88,9 @@ const Breeze = {
     return {
       q: new Float32Array(n),        // moisture, in units where air at 15 C is full
       next: new Float32Array(n),     // scratch for the upwind steps
-      rain: new Float32Array(n),     // rainfall rate of the last iteration (the map), same units per iteration
+      rain: new Float32Array(n),     // the rainfall map: running average of the updates' rainfall rates (units per iteration)
+      fall: new Float32Array(n),     // rainfall rate of the latest iteration of the current update (what land gives back to the air)
+      rainInit: false,               // has `rain` been seeded from an update yet?
       full: new Float32Array(n),     // what the air in each cell can hold at its temperature
       water: new Uint8Array(n),      // 1 where the cell is open water this update
       spun: false,                   // has the first long spin-up run yet?
@@ -107,6 +120,18 @@ const Breeze = {
     return lat < 30 ? 'trade winds' : lat < 62 ? 'westerlies' : 'polar easterlies';
   },
 
+  // softplus(x) = ln(1 + e^x) for x in [-8, 8] in steps of 1/32, read by linear interpolation (the exp and log
+  // would otherwise cost more than the rest of the update).
+  _soft: null,
+  softTable() {
+    if (!Breeze._soft) {
+      const t = new Float64Array(8 * 2 * 32 + 2);
+      for (let k = 0; k < t.length; k++) t[k] = Math.log(1 + Math.exp(k / 32 - 8));
+      Breeze._soft = t;
+    }
+    return Breeze._soft;
+  },
+
   // ---------- The update ----------
   // Runs every BREEZE_STRIDE ticks (it is the costliest thing in the tick, and the climate it reads barely
   // moves in a million years). Reads world.temp, sea level and ice; writes only world.breeze.
@@ -120,7 +145,7 @@ const Breeze = {
     const n = w * h;
 
     if (seaLevel < 0) {                   // no oceans: nothing to evaporate, so no air moisture and no rain
-      b.q.fill(0); b.rain.fill(0); b.weather.fill(0); b.weatherFactor = 1; b.cloudy = false; b.meanRain = 0; b.landRain = 0; b.spun = false;
+      b.q.fill(0); b.rain.fill(0); b.fall.fill(0); b.rainInit = false; b.weather.fill(0); b.weatherFactor = 1; b.cloudy = false; b.meanRain = 0; b.landRain = 0; b.spun = false;
       return;
     }
 
@@ -132,13 +157,15 @@ const Breeze = {
       water[i] = height[i] <= seaLevel ? 1 : 0;
     }
 
-    const rows = Breeze.rows(h);
+    const phases = Config.BREEZE_WOBBLE_PHASES, phase = ((tick / Config.BREEZE_STRIDE) % phases + phases) % phases;
+    const swing = Config.BREEZE_BELT_SWING * Math.sin(2 * Math.PI * phase / phases);
+    const rows = Breeze.rows(h, Math.round(swing * 100) / 100);
     const iterations = b.spun ? Config.BREEZE_ITERATIONS : Config.BREEZE_SPINUP_ITERATIONS;
     b.spun = true;
     const evap = Config.BREEZE_EVAPORATION, rate = Config.BREEZE_RAIN_RATE;
     const recycle = Config.BREEZE_LAND_RECYCLE, iceEvap = Config.BREEZE_ICE_EVAPORATION;
     let q = b.q, next = b.next;
-    const rain = b.rain;
+    const fallMap = b.fall, soft = Config.BREEZE_RAIN_SOFTNESS, table = Breeze.softTable();
 
     for (let it = 0; it < iterations; it++) {
       // Carry moisture east or west along each row (the map wraps), then north or south between rows.
@@ -167,21 +194,39 @@ const Breeze = {
           if (water[i]) {
             if (m < cap) m += speed * (cap - m) * (ice[i] ? iceEvap : 1); // wind over open water picks up the deficit
           } else {
-            m += recycle * rain[i];                                        // land gives back some of what fell
+            m += recycle * fallMap[i];                                     // land gives back some of what fell
           }
           m *= keep;
           const limit = crit * cap;
           let fall = 0;
-          if (m > limit) {
+          if (soft > 0) {
+            // Softplus of the excess in units of soft x cap: about the excess itself well above the limit, a small
+            // tail below it, so humid air drizzles before it pours.
+            const unit = soft * cap, ex = (m - limit) / unit;
+            if (ex > -8) {
+              let sp;
+              if (ex >= 8) sp = ex;
+              else { const f = (ex + 8) * 32, k = f | 0; sp = table[k] + (table[k + 1] - table[k]) * (f - k); }
+              fall = rate * unit * sp;
+            }
+          } else if (m > limit) {
             fall = rate * (m - limit);
+          }
+          if (fall > 0) {
             if (m - fall > cap) fall = m - cap;                           // air can never stay oversaturated
+            if (fall < 0) fall = 0;
             m -= fall;
           }
-          rain[i] = fall;
+          fallMap[i] = fall;
           q[i] = m;
         }
       }
     }
+
+    // The map is the running average of the updates, so the swinging belts smear into broad bands.
+    const rain = b.rain;
+    if (!b.rainInit || iterations === Config.BREEZE_SPINUP_ITERATIONS) { rain.set(fallMap); b.rainInit = true; }
+    else { const a = 1 / phases; for (let i = 0; i < n; i++) rain[i] += a * (fallMap[i] - rain[i]); }
 
     // Global means (area-weighted: a row near the pole is smaller).
     const { cosCenter, areaSum } = Atmosphere.geometry(h);
