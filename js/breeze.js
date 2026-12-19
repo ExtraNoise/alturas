@@ -37,7 +37,9 @@ const Breeze = {
 
   // Where air sinks (the subtropical highs and the poles) it dries: this share of the moisture is lost
   // each iteration without raining out.
-  SUBSIDENCE: [[0, 0], [10, 0], [20, 0.05], [28, 0.08], [35, 0.03], [45, 0.01], [55, 0], [65, 0.02], [90, 0.05]],
+  // (Updraft: weaker than before, 0.032 at the peak instead of 0.08. The belts used to swing 7 degrees, which smeared
+  // this band; fixed in place, the full strength left the subtropical sea nearly rainless.)
+  SUBSIDENCE: [[0, 0], [10, 0], [20, 0.02], [28, 0.032], [35, 0.012], [45, 0.004], [55, 0], [65, 0.008], [90, 0.02]],
 
   // How humid the air (as a share of full) has to be before it rains at this latitude. Lower where air is
   // pushed upward (the equatorial convergence, the mid-latitude storm tracks), higher where it sinks.
@@ -54,19 +56,77 @@ const Breeze = {
     return table[table.length - 1][1];
   },
 
-  // Per-row numbers for h latitude bands, row 0 at the north pole. `shift` swings every belt that many degrees
-  // north (negative = south): the tables are read at latitude - shift, signed, so the belts cross the equator
-  // like the real ones do. Cached because they only depend on h and the shift.
+  // Updraft: where the belts are. The tables above are written for an Earth-like planet, with the thermal
+  // equator at 0, the edge of the Hadley cell (the subtropical dry belt) at 32 degrees and the storm track at 50.
+  // Each update works out where those three sit on the actual planet from the band temperatures (see belts()), and
+  // the tables are read through a piecewise-linear warp that maps the planet's anchors onto the tables' marks, so
+  // an Earth-like planet keeps these belts and a very cold or very contrasty one moves them. Anchors are signed
+  // latitudes (north positive), per hemisphere.
+  TABLE_MARKS: [0, 32, 50, 90],
+  DEFAULT_BELTS: { itcz: 0, hcN: 32, hcS: -32, stN: 50, stS: -50 },
+
+  // Belt anchors from the climate: the thermal equator is the centroid of the warmest rows (a little off the equator
+  // when one hemisphere is warmer); the Hadley edge widens with the equator-to-pole contrast (Held and Hou: the cell
+  // reaches as far as angular momentum conservation lets the air go, which grows with the square root of the
+  // contrast); the storm track sits where the temperature drops fastest toward the pole (that is where the
+  // weather systems feed). Rounded to a quarter degree so the row tables can be cached.
+  belts(world) {
+    const { h, bandTemp } = world;
+    const lat = y => 90 - 180 * (y + 0.5) / h, T = bandTemp;
+    let tmax = -1e9, sw = 0, sl = 0;
+    for (let y = 0; y < h; y++) if (Math.abs(lat(y)) < 35 && T[y] > tmax) tmax = T[y];
+    for (let y = 0; y < h; y++) if (Math.abs(lat(y)) < 35) { const wgt = Math.exp((T[y] - tmax) / 3); sw += wgt; sl += wgt * lat(y); }
+    const itcz = Math.max(-10, Math.min(10, sl / sw));
+    const out = { itcz };
+    for (const sgn of [1, -1]) {                         // hemisphere: +1 north, -1 south
+      let teq = 0, neq = 0, tpole = 0, npole = 0, gw = 0, gl = 0;
+      for (let y = 0; y < h; y++) {
+        const l = lat(y) * sgn;
+        if (l < 0) continue;
+        if (l < 15) { teq += T[y]; neq++; } else if (l > 75) { tpole += T[y]; npole++; }
+        const ny = y - sgn;                              // the row poleward of this one
+        if (ny < 0 || ny >= h) continue;
+        const lm = (l + lat(ny) * sgn) / 2;
+        if (lm < 30 || lm > 85) continue;
+        const g = (T[y] - T[ny]) / (180 / h);
+        gw += g * g; gl += lm * g * g;
+      }
+      const contrast = Math.max(5, teq / neq - tpole / npole);
+      const hc = Math.max(15, Math.min(45, Config.BREEZE_HADLEY_EDGE * Math.sqrt(contrast / Config.BREEZE_HADLEY_CONTRAST)));
+      let st = gw > 0 ? gl / gw : 50;
+      st = Math.max(hc + 8, Math.min(75, st));
+      out[sgn > 0 ? 'hcN' : 'hcS'] = sgn * hc;
+      out[sgn > 0 ? 'stN' : 'stS'] = sgn * st;
+    }
+    for (const k in out) out[k] = Math.round(out[k] * 4) / 4;
+    return out;
+  },
+
+  // Signed latitude -> the tables' latitude (signed), through the anchors in `belts`.
+  warp(lat, belts) {
+    const north = lat >= belts.itcz, marks = Breeze.TABLE_MARKS;
+    const anchors = north ? [belts.itcz, belts.hcN, belts.stN, 90] : [belts.itcz, belts.hcS, belts.stS, -90];
+    const d = Math.abs(lat - belts.itcz);
+    for (let j = 1; j < 4; j++) {
+      const d0 = Math.abs(anchors[j - 1] - belts.itcz), d1 = Math.abs(anchors[j] - belts.itcz);
+      if (d <= d1) { const t = marks[j - 1] + (marks[j] - marks[j - 1]) * (d - d0) / (d1 - d0); return north ? t : -t; }
+    }
+    return north ? 90 : -90;
+  },
+
+  // Per-row numbers for h latitude bands, row 0 at the north pole, with the belts where `belts` puts them.
+  // Cached (a small map) because they only depend on h and the anchors.
   _rows: new Map(),
-  rows(h, shift = 0) {
-    const key = h + '|' + shift;
+  rows(h, belts = Breeze.DEFAULT_BELTS) {
+    const key = h + '|' + belts.itcz + ',' + belts.hcN + ',' + belts.hcS + ',' + belts.stN + ',' + belts.stS;
     const cached = Breeze._rows.get(key);
     if (cached) return cached;
+    if (Breeze._rows.size > 200) Breeze._rows.clear();
     const r = { h, u: new Float64Array(h), v: new Float64Array(h), speed: new Float64Array(h),
                 stepX: new Float64Array(h), stepY: new Float64Array(h), sub: new Float64Array(h), rhCrit: new Float64Array(h) };
     for (let y = 0; y < h; y++) {
       const lat = 90 - 180 * (y + 0.5) / h;           // degrees, north positive
-      const beltLat = lat - shift;                    // where this row sits relative to the (shifted) belts
+      const beltLat = Breeze.warp(lat, belts);        // where this row sits relative to the belts, in the tables' terms
       const a = Math.abs(beltLat), sign = beltLat >= 0 ? 1 : -1;
       const u = Breeze.interp(Breeze.U, a), v = sign * Breeze.interp(Breeze.V, a);
       const cosLat = Math.max(Math.cos(lat * Math.PI / 180), 0.3); // cells get narrower toward the poles
@@ -89,6 +149,7 @@ const Breeze = {
       q: new Float32Array(n),        // moisture, in units where air at 15 C is full
       next: new Float32Array(n),     // scratch for the upwind steps
       rain: new Float32Array(n),     // the rainfall map: running average of the updates' rainfall rates (units per iteration)
+      belts: null,                   // Updraft: the belt anchors of the latest update (see belts())
       fall: new Float32Array(n),     // rainfall rate of the latest iteration of the current update (what land gives back to the air)
       rainInit: false,               // has `rain` been seeded from an update yet?
       full: new Float32Array(n),     // what the air in each cell can hold at its temperature
@@ -133,7 +194,8 @@ const Breeze = {
   // from the current heights, so drifting plates change the winds by themselves.
   updateWind(world, rows) {
     const { w, h, height, seaLevel } = world, b = world.breeze, n = w * h;
-    const el = b.el, U = b.windU, V = b.windV, S = b.speed;
+    const el = b.el, U = b.windU, V = b.windV, S = b.speed, water = b.water;
+    const power = Config.BREEZE_BLOCK_POWER, drag = Config.BREEZE_LAND_DRAG, mix = Config.BREEZE_EDDY_MIX, lim = 0.95 - 2 * mix;
     const rise = Config.BREEZE_BLOCK_RISE, cx = Config.BREEZE_COURANT_X, cy = Config.BREEZE_COURANT_Y;
     for (let i = 0; i < n; i++) el[i] = height[i] > seaLevel ? height[i] - seaLevel : 0;
     const { cosCenter } = Atmosphere.geometry(h);
@@ -147,13 +209,16 @@ const Breeze = {
         if (bs > 1e-6) {
           const gx = (el[row + (x === w - 1 ? 0 : x + 1)] - el[row + (x === 0 ? w - 1 : x - 1)]) * 0.5;
           const gy = (el[south + x] - el[north + x]) * 0.5;      // height gain per cell going south
-          if (gx === 0 && gy === 0) { U[i] = u; V[i] = vb; S[i] = bs; continue; } // open water and flat ground: the belt wind
-          const g = Math.sqrt(gx * gx + gy * gy), vn = (ub * gx + dyb * gy) / (g || 1); // wind speed into the slope
-          if (vn > 0) {
-            const blocked = Math.min(1, (vn / bs) * g / rise);   // rise per cell along the flow, over the full-block rise
-            const k = blocked * vn / g;
-            u = ub - k * gx; dy = dyb - k * gy;
+          if (gx !== 0 || gy !== 0) {                            // (open water and flat ground keep the belt wind)
+            const g = Math.sqrt(gx * gx + gy * gy), vn = (ub * gx + dyb * gy) / g; // wind speed into the slope
+            if (vn > 0) {
+              const x1 = Math.min(1, (vn / bs) * g / rise);      // rise per cell along the flow, over the full-block rise
+              const blocked = power === 2 ? x1 * x1 : Math.pow(x1, power); // hills barely matter, ranges block hard
+              const k = blocked * vn / g;
+              u = ub - k * gx; dy = dyb - k * gy;
+            }
           }
+          if (!water[i]) { u *= drag; dy *= drag; }              // the ground slows the air before terrain does anything
         }
         U[i] = u; V[i] = -dy; S[i] = Math.sqrt(u * u + dy * dy);
       }
@@ -171,7 +236,7 @@ const Breeze = {
       for (let x = 0; x < w; x++) {
         const f = fx[row + x], fw = fx[row + (x === 0 ? w - 1 : x - 1)];
         const out = (f > 0 ? f : 0) + (fw < 0 ? -fw : 0);
-        sc[x] = out > 0.95 ? 0.95 / out : 1;
+        sc[x] = out > lim ? lim / out : 1;
       }
       for (let x = 0; x < w; x++) {                              // fold the donor's guard into the face
         const f = fx[row + x];
@@ -186,7 +251,7 @@ const Breeze = {
       for (let x = 0; x < w; x++) {
         const i = y * w + x, fn = fy[i], fs = fy[i + w];       // north face, south face
         const out = (fs > 0 ? fs : 0) + (fn < 0 ? -fn : 0);
-        b.next[i] = out > 0.95 ? 0.95 / out : 1;                // guard per cell (next is free until the iterations start)
+        b.next[i] = out > lim ? lim / out : 1;                // guard per cell (next is free until the iterations start)
       }
     }
     for (let y = 1; y < h; y++) for (let x = 0; x < w; x++) {
@@ -220,7 +285,7 @@ const Breeze = {
     const n = w * h;
 
     if (seaLevel < 0) {                   // no oceans: nothing to evaporate, so no air moisture and no rain
-      b.q.fill(0); b.rain.fill(0); b.fall.fill(0); b.rainInit = false; b.weather.fill(0); b.weatherFactor = 1; b.cloudy = false; b.meanRain = 0; b.landRain = 0; b.spun = false;
+      b.q.fill(0); b.rain.fill(0); b.fall.fill(0); b.rainInit = false; b.belts = null; b.weather.fill(0); b.weatherFactor = 1; b.cloudy = false; b.meanRain = 0; b.landRain = 0; b.spun = false;
       return;
     }
 
@@ -232,34 +297,38 @@ const Breeze = {
       water[i] = height[i] <= seaLevel ? 1 : 0;
     }
 
-    const phases = Config.BREEZE_WOBBLE_PHASES, phase = ((tick / Config.BREEZE_STRIDE) % phases + phases) % phases;
-    const swing = Config.BREEZE_BELT_SWING * Math.sin(2 * Math.PI * phase / phases);
-    const rows = Breeze.rows(h, Math.round(swing * 100) / 100);
+    // The belts follow the climate with a little inertia (the air takes a few million years to rearrange after an
+    // ice edge jumps a row), so they glide to their new places instead of snapping.
+    const target = Breeze.belts(world);
+    if (!b.belts) b.belts = target;
+    else { const r = Config.BREEZE_BELT_RELAX, cur = b.belts, nb = {}; for (const k in target) nb[k] = Math.round((cur[k] + r * (target[k] - cur[k])) * 4) / 4; b.belts = nb; }
+    const belts = b.belts, rows = Breeze.rows(h, belts);
     Breeze.updateWind(world, rows);
     const iterations = b.spun ? Config.BREEZE_ITERATIONS : Config.BREEZE_SPINUP_ITERATIONS;
     b.spun = true;
     const evap = Config.BREEZE_EVAPORATION, rate = Config.BREEZE_RAIN_RATE;
     const recycle = Config.BREEZE_LAND_RECYCLE, iceEvap = Config.BREEZE_ICE_EVAPORATION;
     let q = b.q, next = b.next;
+    const fx = b.fx, fy = b.fy, mix = Config.BREEZE_EDDY_MIX;
     const S = b.speed, fallMap = b.fall, soft = Config.BREEZE_RAIN_SOFTNESS, table = Breeze.softTable();
 
     for (let it = 0; it < iterations; it++) {
       // Carry moisture east or west, then north or south, as fluxes across cell faces (conserves moisture; where the
       // wind slows, moisture piles up).
-      const fx = b.fx, fy = b.fy;
       for (let y = 0; y < h; y++) {
         const row = y * w;
         for (let x = 0; x < w; x++) {
           const i = row + x, e = row + (x === w - 1 ? 0 : x + 1), wi = row + (x === 0 ? w - 1 : x - 1);
           const fe = fx[i], fw = fx[wi];
-          next[i] = q[i] - (fe > 0 ? fe * q[i] : fe * q[e]) + (fw > 0 ? fw * q[wi] : fw * q[i]);
+          next[i] = q[i] - (fe > 0 ? fe * q[i] : fe * q[e]) + (fw > 0 ? fw * q[wi] : fw * q[i]) + mix * (q[e] + q[wi] - 2 * q[i]);
         }
       }
       for (let y = 0; y < h; y++) {
         const row = y * w;
         for (let x = 0; x < w; x++) {
           const i = row + x, fn = fy[i], fs = fy[i + w];
-          q[i] = next[i] - (fs > 0 ? fs * next[i] : y < h - 1 ? fs * next[i + w] : 0) + (fn > 0 ? (y > 0 ? fn * next[i - w] : 0) : fn * next[i]);
+          const nn = y > 0 ? next[i - w] : next[i], ns = y < h - 1 ? next[i + w] : next[i]; // poles are walls
+          q[i] = next[i] - (fs > 0 ? fs * next[i] : y < h - 1 ? fs * next[i + w] : 0) + (fn > 0 ? (y > 0 ? fn * next[i - w] : 0) : fn * next[i]) + mix * (nn + ns - 2 * next[i]);
         }
       }
 
@@ -303,10 +372,10 @@ const Breeze = {
       }
     }
 
-    // The map is the running average of the updates, so the swinging belts smear into broad bands.
+    // The map is the running average of the last few updates (steadies it while the climate drifts).
     const rain = b.rain;
     if (!b.rainInit || iterations === Config.BREEZE_SPINUP_ITERATIONS) { rain.set(fallMap); b.rainInit = true; }
-    else { const a = 1 / phases; for (let i = 0; i < n; i++) rain[i] += a * (fallMap[i] - rain[i]); }
+    else { const a = 1 / Config.BREEZE_RAIN_AVERAGING; for (let i = 0; i < n; i++) rain[i] += a * (fallMap[i] - rain[i]); }
 
     // Global means (area-weighted: a row near the pole is smaller).
     const { cosCenter, areaSum } = Atmosphere.geometry(h);

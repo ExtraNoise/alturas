@@ -71,7 +71,7 @@ const Config = {
   WEATHERING_MAX_BOOST: 30,       // cap on how much heat can speed up weathering
   WEATHERING_RAIN_HALF: 1,        // Downpour: land weathers as x / (x + this), x = a cell's rain relative to the ice-free land mean. Lower = saturates sooner (rainy coasts gain less, dry interiors lose less)
   WEATHERING_DRY_FLOOR: 0.15,     // Downpour: share of its weathering that land keeps with no rain at all (dew, groundwater, the rain the last iteration happened to miss). Breeze rains on only about a third of the ice-free land in any one iteration, so without a floor most land would weather nothing
-  WEATHERING_RAIN_NORM: 0.69,       // Downpour: divides the rain weights so default planets average 1, i.e. weather as much as before (set from the calibration runs)
+  WEATHERING_RAIN_NORM: 0.66,       // Downpour: divides the rain weights so default planets average 1, i.e. weather as much as before (set from the calibration runs)
   OCEAN_CARBON_RATIO: 50,         // a full ocean holds this many times the carbon in the air above it
   LIFE_BURIAL: 0.2,               // share of volcanic output that a fully colonised ocean buries as organic carbon
   LIFE_BURIAL_HALF_PRESSURE: 0.0001, // bar of CO2 at which life's burial runs at half speed (thin air starves it)
@@ -122,10 +122,15 @@ const Config = {
   BREEZE_RAIN_RATE: 0.4,          // share of the excess humidity that falls per iteration
   BREEZE_LAND_RECYCLE: 0.6,       // share of the rain on land that evaporates straight back into the air
   BREEZE_RAIN_SOFTNESS: 0.1,      // Drizzle: width of the rain ramp, as a share of what the air can hold (0 = the old hard limit)
-  BREEZE_BELT_SWING: 8,           // Drizzle: degrees the wind and rain belts swing north and south across updates (stands in for the seasons)
-  BREEZE_WOBBLE_PHASES: 6,        // Drizzle: updates in one swing; the rain map is their running average (a share 1/this of each update)
-  BREEZE_BLOCK_RISE: 50,          // Gust: height gained per cell along the wind that blocks it completely (typical hills gain 5-15, steep ranges 20-37, so only real ranges block hard)
-  BREEZE_RAIN_UNIT: 22900,        // mm per year for one unit of the model's rainfall rate (chosen so an Earth-like planet at today's Sun averages about 1000 mm)
+  BREEZE_RAIN_AVERAGING: 6,       // updates the rain map averages over (a share 1/this of each update; steadies it while the climate drifts)
+  BREEZE_HADLEY_EDGE: 32,         // Updraft: latitude of the Hadley cell's edge (the subtropical dry belt) at the reference equator-to-pole contrast, degrees
+  BREEZE_HADLEY_CONTRAST: 37,     // Updraft: that reference contrast, degrees C (today's Sun: about 29 C at the equator, -8 C at the poles); the edge grows with its square root
+  BREEZE_BELT_RELAX: 0.3,         // Updraft: share of the way the belts move toward the climate's anchors each update (inertia, about 3 My)
+  BREEZE_EDDY_MIX: 0.1,           // Updraft: share of the difference with each neighbour that eddies mix per iteration (smears the bands, conserves moisture)
+  BREEZE_LAND_DRAG: 0.65,         // Updraft: wind over land as a share of the belt wind, before terrain acts
+  BREEZE_BLOCK_POWER: 2,          // Updraft: shape of the blocking curve (blocked share = (rise / full-block rise) ^ this)
+  BREEZE_BLOCK_RISE: 35,          // Gust: height gained per cell along the wind that blocks it completely (typical hills gain 5-15, steep ranges 20-37)
+  BREEZE_RAIN_UNIT: 20400,        // mm per year for one unit of the model's rainfall rate (chosen so an Earth-like planet at today's Sun averages about 1000 mm)
 
   // --- Oceans ---
   BOIL_TEMP: 100,                 // above this global mean, no liquid water
