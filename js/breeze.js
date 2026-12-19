@@ -92,6 +92,13 @@ const Breeze = {
       fall: new Float32Array(n),     // rainfall rate of the latest iteration of the current update (what land gives back to the air)
       rainInit: false,               // has `rain` been seeded from an update yet?
       full: new Float32Array(n),     // what the air in each cell can hold at its temperature
+      windU: new Float32Array(n),    // Gust: each cell's wind, east component (belt wind slowed and bent by the terrain), relative units
+      windV: new Float32Array(n),    // Gust: north component
+      speed: new Float32Array(n),    // Gust: wind strength per cell
+      fx: new Float32Array(n),       // Gust: moisture moved across each cell's east face per iteration, as a share of the donor cell (signed)
+      fy: new Float32Array((h + 1) * w), // Gust: the same across the north face of each cell (row y's north face is index y*w+x; the last row is the south edge)
+      el: new Float32Array(n),       // Gust: scratch, height above sea level (0 on water)
+      scale: new Float32Array(Math.max(w, h)), // Gust: scratch for the outflow guard
       water: new Uint8Array(n),      // 1 where the cell is open water this update
       spun: false,                   // has the first long spin-up run yet?
       weather: new Float32Array(n),  // Downpour: weathering weight per cell (0 on water and ice; 1 = the land average of a default planet)
@@ -118,6 +125,74 @@ const Breeze = {
   beltName(world, y) {
     const lat = Math.abs(90 - 180 * (y + 0.5) / world.h);
     return lat < 30 ? 'trade winds' : lat < 62 ? 'westerlies' : 'polar easterlies';
+  },
+
+  // Gust: each cell's own wind. The belt wind of its row is slowed where it climbs a slope and bent along the
+  // contour (the part of the wind pushing into the hill is removed, in proportion to how steep the climb is),
+  // then the moisture steps are worked out from it as fluxes across cell faces. Computed in every update
+  // from the current heights, so drifting plates change the winds by themselves.
+  updateWind(world, rows) {
+    const { w, h, height, seaLevel } = world, b = world.breeze, n = w * h;
+    const el = b.el, U = b.windU, V = b.windV, S = b.speed;
+    const rise = Config.BREEZE_BLOCK_RISE, cx = Config.BREEZE_COURANT_X, cy = Config.BREEZE_COURANT_Y;
+    for (let i = 0; i < n; i++) el[i] = height[i] > seaLevel ? height[i] - seaLevel : 0;
+    const { cosCenter } = Atmosphere.geometry(h);
+    for (let y = 0; y < h; y++) {
+      const row = y * w, north = (y > 0 ? y - 1 : y) * w, south = (y < h - 1 ? y + 1 : y) * w;
+      const ub = rows.u[y], vb = rows.v[y], dyb = -vb;          // grid direction: south (row numbers up) is -north
+      const bs = Math.sqrt(ub * ub + vb * vb);
+      for (let x = 0; x < w; x++) {
+        const i = row + x;
+        let u = ub, dy = dyb;
+        if (bs > 1e-6) {
+          const gx = (el[row + (x === w - 1 ? 0 : x + 1)] - el[row + (x === 0 ? w - 1 : x - 1)]) * 0.5;
+          const gy = (el[south + x] - el[north + x]) * 0.5;      // height gain per cell going south
+          if (gx === 0 && gy === 0) { U[i] = u; V[i] = vb; S[i] = bs; continue; } // open water and flat ground: the belt wind
+          const g = Math.sqrt(gx * gx + gy * gy), vn = (ub * gx + dyb * gy) / (g || 1); // wind speed into the slope
+          if (vn > 0) {
+            const blocked = Math.min(1, (vn / bs) * g / rise);   // rise per cell along the flow, over the full-block rise
+            const k = blocked * vn / g;
+            u = ub - k * gx; dy = dyb - k * gy;
+          }
+        }
+        U[i] = u; V[i] = -dy; S[i] = Math.sqrt(u * u + dy * dy);
+      }
+    }
+    // Moisture fluxes. A face's speed is the mean of its two cells; the upwind cell gives. A cell can't give away
+    // more than 95% in one step (converging winds would otherwise empty it twice over).
+    const fx = b.fx, fy = b.fy, sc = b.scale;
+    for (let y = 0; y < h; y++) {
+      const row = y * w, k = cx / (cosCenter[y] > 0.3 ? cosCenter[y] : 0.3);
+      for (let x = 0; x < w; x++) {                              // fx[i]: east face of cell i; first the cell's own step
+        let c = k * U[row + x];
+        sc[x] = c > 0.95 ? 0.95 : c < -0.95 ? -0.95 : c;
+      }
+      for (let x = 0; x < w; x++) fx[row + x] = 0.5 * (sc[x] + sc[x === w - 1 ? 0 : x + 1]);
+      for (let x = 0; x < w; x++) {
+        const f = fx[row + x], fw = fx[row + (x === 0 ? w - 1 : x - 1)];
+        const out = (f > 0 ? f : 0) + (fw < 0 ? -fw : 0);
+        sc[x] = out > 0.95 ? 0.95 / out : 1;
+      }
+      for (let x = 0; x < w; x++) {                              // fold the donor's guard into the face
+        const f = fx[row + x];
+        fx[row + x] = f > 0 ? f * sc[x] : f * sc[x === w - 1 ? 0 : x + 1];
+      }
+    }
+    // North-south: fy[y*w+x] is the flux across the north face of row y, positive = southward (from row y-1).
+    // Poles are walls.
+    for (let x = 0; x < w; x++) { fy[x] = 0; fy[h * w + x] = 0; }
+    for (let y = 1; y < h; y++) for (let x = 0; x < w; x++) { const a = -cy * V[(y - 1) * w + x], c = -cy * V[y * w + x]; fy[y * w + x] = 0.5 * ((a > 0.95 ? 0.95 : a < -0.95 ? -0.95 : a) + (c > 0.95 ? 0.95 : c < -0.95 ? -0.95 : c)); }
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x, fn = fy[i], fs = fy[i + w];       // north face, south face
+        const out = (fs > 0 ? fs : 0) + (fn < 0 ? -fn : 0);
+        b.next[i] = out > 0.95 ? 0.95 / out : 1;                // guard per cell (next is free until the iterations start)
+      }
+    }
+    for (let y = 1; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, f = fy[i];
+      fy[i] = f > 0 ? f * b.next[i - w] : f * b.next[i];
+    }
   },
 
   // softplus(x) = ln(1 + e^x) for x in [-8, 8] in steps of 1/32, read by linear interpolation (the exp and log
@@ -160,39 +235,43 @@ const Breeze = {
     const phases = Config.BREEZE_WOBBLE_PHASES, phase = ((tick / Config.BREEZE_STRIDE) % phases + phases) % phases;
     const swing = Config.BREEZE_BELT_SWING * Math.sin(2 * Math.PI * phase / phases);
     const rows = Breeze.rows(h, Math.round(swing * 100) / 100);
+    Breeze.updateWind(world, rows);
     const iterations = b.spun ? Config.BREEZE_ITERATIONS : Config.BREEZE_SPINUP_ITERATIONS;
     b.spun = true;
     const evap = Config.BREEZE_EVAPORATION, rate = Config.BREEZE_RAIN_RATE;
     const recycle = Config.BREEZE_LAND_RECYCLE, iceEvap = Config.BREEZE_ICE_EVAPORATION;
     let q = b.q, next = b.next;
-    const fallMap = b.fall, soft = Config.BREEZE_RAIN_SOFTNESS, table = Breeze.softTable();
+    const S = b.speed, fallMap = b.fall, soft = Config.BREEZE_RAIN_SOFTNESS, table = Breeze.softTable();
 
     for (let it = 0; it < iterations; it++) {
-      // Carry moisture east or west along each row (the map wraps), then north or south between rows.
+      // Carry moisture east or west, then north or south, as fluxes across cell faces (conserves moisture; where the
+      // wind slows, moisture piles up).
+      const fx = b.fx, fy = b.fy;
       for (let y = 0; y < h; y++) {
-        const c = rows.stepX[y], a = c < 0 ? -c : c, row = y * w;
+        const row = y * w;
         for (let x = 0; x < w; x++) {
-          const from = c > 0 ? (x === 0 ? w - 1 : x - 1) : (x === w - 1 ? 0 : x + 1);
-          next[row + x] = (1 - a) * q[row + x] + a * q[row + from];
+          const i = row + x, e = row + (x === w - 1 ? 0 : x + 1), wi = row + (x === 0 ? w - 1 : x - 1);
+          const fe = fx[i], fw = fx[wi];
+          next[i] = q[i] - (fe > 0 ? fe * q[i] : fe * q[e]) + (fw > 0 ? fw * q[wi] : fw * q[i]);
         }
       }
       for (let y = 0; y < h; y++) {
-        const c = rows.stepY[y], a = c < 0 ? -c : c, row = y * w;
-        let donor = c > 0 ? y - 1 : y + 1;
-        if (donor < 0 || donor >= h) donor = y;
-        const drow = donor * w;
-        for (let x = 0; x < w; x++) q[row + x] = (1 - a) * next[row + x] + a * next[drow + x];
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          const i = row + x, fn = fy[i], fs = fy[i + w];
+          q[i] = next[i] - (fs > 0 ? fs * next[i] : y < h - 1 ? fs * next[i + w] : 0) + (fn > 0 ? (y > 0 ? fn * next[i - w] : 0) : fn * next[i]);
+        }
       }
 
       // Evaporation, drying and rain in each cell.
       for (let y = 0; y < h; y++) {
-        const row = y * w, speed = rows.speed[y] * evap, keep = 1 - rows.sub[y], crit = rows.rhCrit[y];
+        const row = y * w, keep = 1 - rows.sub[y], crit = rows.rhCrit[y];
         for (let x = 0; x < w; x++) {
           const i = row + x;
-          let m = q[i];
+          let m = q[i] > 0 ? q[i] : 0;                                  // (the flux steps can leave rounding dust below zero)
           const cap = full[i];
           if (water[i]) {
-            if (m < cap) m += speed * (cap - m) * (ice[i] ? iceEvap : 1); // wind over open water picks up the deficit
+            if (m < cap) m += S[i] * evap * (cap - m) * (ice[i] ? iceEvap : 1); // wind over open water picks up the deficit
           } else {
             m += recycle * fallMap[i];                                     // land gives back some of what fell
           }
@@ -214,6 +293,7 @@ const Breeze = {
           }
           if (fall > 0) {
             if (m - fall > cap) fall = m - cap;                           // air can never stay oversaturated
+            if (fall > m) fall = m;
             if (fall < 0) fall = 0;
             m -= fall;
           }

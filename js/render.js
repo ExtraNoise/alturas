@@ -46,7 +46,7 @@ class Renderer {
         terrainColor(world, i, rgb);
         if (view === 'wind') {
           // Dim the terrain; the arrows (drawn below) carry the message. Rows with stronger wind glow faintly.
-          const gust = Breeze.rows(world.h).speed[(i / world.w) | 0];
+          const gust = windSpeed(world, i);
           rgb[0] *= 0.55; rgb[1] *= 0.55; rgb[2] *= 0.55;
           mix(rgb, WIND_COLOR, 0.35 * gust);
         } else if (view === 'life') {
@@ -72,33 +72,31 @@ class Renderer {
     if (view === 'wind') this.drawWind(world, shift);
   }
 
-  // Arrows for the prescribed winds, on a sparse grid. Winds depend only on latitude (see breeze.js), so each
-  // row's arrow is the same all the way round. North-south winds are weak next to east-west ones, so their
-  // share of the arrow is stretched to be visible.
+  // Arrows for each cell's own wind (Gust): the belt wind of its latitude, slowed and bent by the terrain, so
+  // arrows shrink and turn along mountain ranges. Drawn on a sparse grid. North-south winds are weak next to
+  // east-west ones, so their share of the arrow is stretched to be visible.
   drawWind(world, shift) {
     const ctx = this.ctx, cw = this.canvas.width, cell = cw / world.w;
-    const rows = Breeze.rows(world.h);
     ctx.save();
     ctx.strokeStyle = 'rgba(255,255,255,0.9)';
     ctx.lineWidth = 1.6;
     ctx.lineCap = 'round';
-    for (let y = 1; y < world.h; y += 3) {
-      const u = rows.u[y], v = rows.v[y];
-      const speed = Math.hypot(u, v);
-      if (speed < 0.12) continue;                       // calm belts get no arrow
-      const dx = u, dy = -v * 2.5;                      // screen y points south
-      const norm = Math.hypot(dx, dy);
-      const len = cell * (1.6 + 2.8 * Math.min(1, speed)); // stronger wind, longer arrow
-      const ex = dx / norm * len / 2, ey = dy / norm * len / 2;
+    for (let y = 1; y < world.h; y += 2) {
       const cy = (y + 0.5) * cell;
-      for (let x = 2; x < world.w; x += 4) {
+      for (let x = 1; x < world.w; x += 3) {
+        const [u, v, speed] = windAt(world, y * world.w + x);
+        if (speed < 0.12) continue;                     // calm air gets no arrow
+        const dx = u, dy = -v * 2.5;                    // screen y points south
+        const norm = Math.hypot(dx, dy);
+        const len = cell * (0.5 + 3.9 * Math.min(1, speed)); // stronger wind, longer arrow
+        const ex = dx / norm * len / 2, ey = dy / norm * len / 2;
         for (const off of [shift, shift - cw]) {
           const cx = (x + 0.5) * cell + off;
           if (cx < -len || cx > cw + len) continue;
           ctx.beginPath();
           ctx.moveTo(cx - ex, cy - ey);
           ctx.lineTo(cx + ex, cy + ey);
-          const ang = Math.atan2(ey, ex), head = cell * 0.55;
+          const ang = Math.atan2(ey, ex), head = Math.min(cell * 0.55, len * 0.5);
           ctx.moveTo(cx + ex - head * Math.cos(ang - 0.5), cy + ey - head * Math.sin(ang - 0.5));
           ctx.lineTo(cx + ex, cy + ey);
           ctx.lineTo(cx + ex - head * Math.cos(ang + 0.5), cy + ey - head * Math.sin(ang + 0.5));
@@ -108,6 +106,21 @@ class Renderer {
     }
     ctx.restore();
   }
+}
+
+// Wind strength alone (called per cell every frame, so it builds no array).
+function windSpeed(world, i) {
+  const b = world.breeze;
+  return b.updated >= 0 && world.seaLevel >= 0 ? b.speed[i] : Breeze.rows(world.h).speed[(i / world.w) | 0];
+}
+
+// [east, north, strength] of the wind in a cell: its own (Breeze fills it each update) once the planet has
+// oceans, otherwise the plain belt wind of its row.
+function windAt(world, i) {
+  const b = world.breeze;
+  if (b.updated >= 0 && world.seaLevel >= 0) return [b.windU[i], b.windV[i], b.speed[i]];
+  const rows = Breeze.rows(world.h), y = (i / world.w) | 0;
+  return [rows.u[y], rows.v[y], rows.speed[y]];
 }
 
 const WIND_COLOR = [150, 200, 240];
