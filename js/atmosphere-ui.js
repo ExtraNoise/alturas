@@ -61,10 +61,6 @@ class AtmosphereModal {
         </section>
 
         <section class="modal-section">
-          <h3>Pulses <em>(sudden changes to the sky)</em></h3>
-          <div class="pulse-row"><span>Volcano</span><div class="pulse-buttons" data-f="volcano-buttons"></div></div>
-          <div class="pulse-row"><span>Meteor</span><div class="pulse-buttons" data-f="impact-buttons"></div></div>
-          <label class="check"><input type="checkbox" data-f="natural"> Volcanoes and meteors happen by themselves</label>
           <div class="stat"><span>Aerosol haze</span><strong data-f="p-aerosol"></strong></div>
           <div class="stat"><span>Dust</span><strong data-f="p-dust"></strong></div>
           <div class="stat"><span>Cooling from the veil</span><strong data-f="p-forcing"></strong></div>
@@ -140,12 +136,6 @@ class AtmosphereModal {
     this.f = {};
     this.modal.body.querySelectorAll('[data-f]').forEach((el) => { this.f[el.dataset.f] = el; });
 
-    this.buildPulseButtons('volcano', Config.VOLCANO_CLASSES, this.f['volcano-buttons']);
-    this.buildPulseButtons('impact', Config.IMPACT_CLASSES, this.f['impact-buttons']);
-    this.f.natural.addEventListener('change', () => {
-      const world = this.getWorld();
-      if (world) world.naturalPulses = this.f.natural.checked;
-    });
 
     this.f['albedo-input'].addEventListener('input', () => {
       const world = this.getWorld();
@@ -241,7 +231,6 @@ class AtmosphereModal {
     f['p-co2'].textContent = world.carbon.pulsed > 0 ? formatBar(world.carbon.pulsed) : 'none';
     const last = world.pulses[world.pulses.length - 1];
     f['p-last'].textContent = last ? last.label + ', ' + formatYears(last.year) : 'none yet';
-    if (document.activeElement !== f.natural) f.natural.checked = world.naturalPulses;
 
     this.drawTempGraph(world);
     this.drawCo2Graph(world);

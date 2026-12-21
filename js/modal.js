@@ -43,19 +43,31 @@ class Modal {
 
     this.onOpen = null; // optional callbacks
     this.onClose = null;
+    this.hideTimer = null;
+    this.transitionToken = 0;
   }
 
   get isOpen() { return !this.backdrop.classList.contains('hidden'); }
 
   open() {
     if (this.isOpen) return;
+    clearTimeout(this.hideTimer);
+    const token = ++this.transitionToken;
     this.backdrop.classList.remove('hidden');
+    this.backdrop.classList.remove('is-visible');
+    requestAnimationFrame(() => {
+      if (token === this.transitionToken) this.backdrop.classList.add('is-visible');
+    });
     if (this.onOpen) this.onOpen();
   }
 
   close() {
     if (!this.isOpen) return;
-    this.backdrop.classList.add('hidden');
+    const token = ++this.transitionToken;
+    this.backdrop.classList.remove('is-visible');
+    this.hideTimer = setTimeout(() => {
+      if (token === this.transitionToken) this.backdrop.classList.add('hidden');
+    }, 160);
     if (this.onClose) this.onClose();
   }
 

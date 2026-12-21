@@ -52,6 +52,11 @@
           <button id="btn-magnifier" class="map-nav-button" type="button" aria-label="Magnifier tool" aria-pressed="false" title="Magnifier">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"></circle><path d="m15.5 15.5 5 5"></path></svg>
           </button>
+          <button id="btn-disasters" class="map-nav-button" type="button" aria-label="Disasters" title="Disasters" aria-expanded="false">D</button>
+          <div id="disaster-submenu" class="disaster-submenu hidden" aria-label="Disaster controls">
+            <button id="btn-volcano" class="map-nav-button" type="button" title="Volcano" aria-label="Volcano">V</button>
+            <button id="btn-impact" class="map-nav-button" type="button" title="Impact" aria-label="Impact">I</button>
+          </div>
         </nav>
         <canvas id="map"></canvas>
         <nav class="map-nav map-nav-screens" aria-label="Screens">
@@ -112,6 +117,7 @@
           <div class="stat"><span>Ocean cover</span><strong id="stat-ocean">0%</strong></div>
           <div class="stat"><span>Life</span><strong id="stat-life">none</strong></div>
           <div class="stat"><span>Seed</span><strong id="stat-seed"></strong></div>
+          <label class="check"><input id="natural-disasters" type="checkbox"> Natural disasters randomly occur</label>
         </div>
         <div class="panel-section menu-modal-actions">
           <button id="btn-title-screen">Title Screen</button>

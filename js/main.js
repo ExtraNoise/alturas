@@ -8,11 +8,14 @@ const els = {
   newPlanetModal: $('new-planet-modal'), newPlanetForm: $('new-planet-form'), btnCloseNewPlanet: $('btn-close-new-planet'),
   map: $('map'), mapColumn: document.querySelector('.map-column'), legend: $('legend'), legendLo: $('legend-lo'), legendHi: $('legend-hi'),
   hover: $('hover-info'), btnMagnifier: $('btn-magnifier'),
+  btnDisasters: $('btn-disasters'), disasterSubmenu: $('disaster-submenu'),
+  btnVolcano: $('btn-volcano'), btnImpact: $('btn-impact'),
   statYear: $('stat-year'), statCore: $('stat-core'), statTemp: $('stat-temp'),
   statOcean: $('stat-ocean'), statLife: $('stat-life'), statSeed: $('stat-seed'),
   btnPause: $('btn-pause'), speedButtons: Array.from(document.querySelectorAll('.speed-button[data-speed]')),
   btnPlanetSettings: $('btn-planet-settings'),
   btnClosePlanetSettings: $('btn-close-planet-settings'), planetSettingsModal: $('planet-settings-modal'), btnTitleScreen: $('btn-title-screen'),
+  naturalDisasters: $('natural-disasters'),
   btnAtmosphere: $('btn-atmosphere'),
   panelEvents: $('panel-events'), btnToggleEvents: $('btn-toggle-events'),
   viewButtons: Array.from(document.querySelectorAll('.panel-views [data-view]')),
@@ -50,12 +53,25 @@ const atmosphereModal = new AtmosphereModal({
 
 // ---------- Screens ----------
 function openNewPlanet() {
-  els.newPlanetModal.classList.remove('hidden');
+  openBackdrop(els.newPlanetModal);
   els.nameInput.focus();
 }
 
 function closeNewPlanet() {
-  els.newPlanetModal.classList.add('hidden');
+  closeBackdrop(els.newPlanetModal);
+}
+
+function openBackdrop(backdrop) {
+  clearTimeout(backdrop.hideTimer);
+  backdrop.classList.remove('hidden', 'is-visible');
+  backdrop.hideTimer = setTimeout(() => backdrop.classList.add('is-visible'), 0);
+}
+
+function closeBackdrop(backdrop) {
+  if (backdrop.classList.contains('hidden')) return;
+  clearTimeout(backdrop.hideTimer);
+  backdrop.classList.remove('is-visible');
+  backdrop.hideTimer = setTimeout(() => backdrop.classList.add('hidden'), 160);
 }
 
 function startNewPlanet() {
@@ -90,13 +106,14 @@ function backToMenu() {
 }
 
 function closePlanetSettings() {
-  els.planetSettingsModal.classList.add('hidden');
+  closeBackdrop(els.planetSettingsModal);
   els.btnPlanetSettings.setAttribute('aria-expanded', 'false');
 }
 
 function togglePlanetSettings() {
   const isOpen = !els.planetSettingsModal.classList.contains('hidden');
-  els.planetSettingsModal.classList.toggle('hidden', isOpen);
+  if (isOpen) closeBackdrop(els.planetSettingsModal);
+  else openBackdrop(els.planetSettingsModal);
   els.btnPlanetSettings.setAttribute('aria-expanded', String(!isOpen));
 }
 
@@ -139,6 +156,7 @@ function updateStats() {
   els.statOcean.textContent = Math.round(world.oceanFraction * 100) + '%';
   els.statLife.textContent = world.lifeCount > 0 ? world.lifeCount + ' cells' : 'none';
   els.statSeed.textContent = world.seedText;
+  if (document.activeElement !== els.naturalDisasters) els.naturalDisasters.checked = world.naturalPulses;
 
   for (; eventsShown < world.events.length; eventsShown++) {
     const e = world.events[eventsShown];
@@ -201,6 +219,9 @@ els.btnPlanetSettings.addEventListener('click', togglePlanetSettings);
 els.btnClosePlanetSettings.addEventListener('click', closePlanetSettings);
 els.planetSettingsModal.addEventListener('pointerdown', (e) => { if (e.target === els.planetSettingsModal) closePlanetSettings(); });
 els.btnTitleScreen.addEventListener('click', backToMenu);
+els.naturalDisasters.addEventListener('change', () => {
+  if (world) world.naturalPulses = els.naturalDisasters.checked;
+});
 els.btnToggleEvents.addEventListener('click', () => {
   const expanded = els.panelEvents.classList.toggle('expanded');
   els.btnToggleEvents.setAttribute('aria-expanded', String(expanded));
@@ -208,6 +229,16 @@ els.btnToggleEvents.addEventListener('click', () => {
   els.btnToggleEvents.textContent = expanded ? '−' : '+';
 });
 els.btnAtmosphere.addEventListener('click', () => atmosphereModal.toggle());
+els.btnDisasters.addEventListener('click', () => {
+  const open = els.disasterSubmenu.classList.toggle('hidden') === false;
+  els.btnDisasters.setAttribute('aria-expanded', String(open));
+});
+els.btnVolcano.addEventListener('click', () => {
+  if (world) { Pulse.spawnRandom(world, 'volcano'); dirty = true; }
+});
+els.btnImpact.addEventListener('click', () => {
+  if (world) { Pulse.spawnRandom(world, 'impact'); dirty = true; }
+});
 els.btnMagnifier.addEventListener('click', () => {
   magnifierActive = !magnifierActive;
   els.btnMagnifier.setAttribute('aria-pressed', String(magnifierActive));

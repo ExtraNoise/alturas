@@ -131,17 +131,39 @@ button.primary:hover { filter: brightness(1.1); }
   top: 50%;
   z-index: 2;
   display: flex;
+  align-items: center;
   flex-direction: column;
-  width: 4.2%;
-  min-width: 44px;
+  padding: 0.3vw;
   transform: translateY(-50%);
   overflow: hidden;
   background: var(--panel);
   box-shadow: 0 3px 14px rgba(0, 0, 0, 0.65);
+  box-sizing: border-box;
 }
 .map-nav-tools {
   left: 0;
   border-radius: 0 12% 12% 0;
+  overflow: visible;
+}
+.disaster-submenu {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  width: 4.2%;
+  min-width: 44px;
+  transform: translateY(-50%);
+  padding: 0.3vw;
+  box-sizing: border-box;
+}
+.disaster-submenu.hidden { display: none; }
+.map-nav .map-nav-button,
+.disaster-submenu .map-nav-button {
+  box-sizing: border-box;
+  width: 2.2vw;
+  margin: 6px;
+  padding: 0;
 }
 .map-nav-screens {
   right: 0;
@@ -363,7 +385,10 @@ button.primary:hover { filter: brightness(1.1); }
   justify-content: center;
   padding: 45px 80px;
   z-index: 20;
+  opacity: 0;
+  transition: opacity 110ms ease-out;
 }
+.modal-backdrop.is-visible { opacity: 1; }
 .modal {
   display: flex;
   flex-direction: column;
@@ -374,7 +399,11 @@ button.primary:hover { filter: brightness(1.1); }
   background: var(--panel);
   border: 1px solid var(--line);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transform: translateY(7px);
+  transition: opacity 120ms ease-out 35ms, transform 120ms ease-out 35ms;
 }
+.modal-backdrop.is-visible > .modal { opacity: 1; transform: translateY(0); }
 /* Small dialogs are the exception: they size to their content. */
 .planet-settings-modal { width: 420px; aspect-ratio: auto; }
 .planet-settings-modal-body { display: block; }

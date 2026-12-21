@@ -132,4 +132,16 @@ const Pulse = {
     noteHistory(world);
     return cls;
   },
+
+  // Player-triggered events use the same relative rates as natural events.
+  spawnRandom(world, source) {
+    const classes = source === 'volcano' ? Config.VOLCANO_CLASSES : Config.IMPACT_CLASSES;
+    const total = classes.reduce((sum, cls) => sum + cls.rate, 0);
+    let roll = Math.random() * total;
+    for (const cls of classes) {
+      roll -= cls.rate;
+      if (roll < 0) return Pulse.spawn(world, source, cls.id);
+    }
+    return Pulse.spawn(world, source, classes[classes.length - 1].id);
+  },
 };
