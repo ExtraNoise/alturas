@@ -214,6 +214,7 @@ button.primary:hover { filter: brightness(1.1); }
   font-size: 12px;
   margin-top: 2px;
 }
+.legend-zones span { flex: 1; text-align: center; }
 #hover-info {
   position: absolute;
   z-index: 3;

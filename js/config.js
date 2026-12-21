@@ -132,6 +132,10 @@ const Config = {
   BREEZE_BLOCK_RISE: 35,          // Gust: height gained per cell along the wind that blocks it completely (typical hills gain 5-15, steep ranges 20-37)
   BREEZE_RAIN_UNIT: 20400,        // mm per year for one unit of the model's rainfall rate (chosen so an Earth-like planet at today's Sun averages about 1000 mm)
 
+  // --- Biomes (Zones; see zones.js) ---
+  ZONE_MOLTEN_TEMP: 150,          // degrees C: a cell hotter than this is molten. The young planet starts at 340-400 C and crusts over by about 0.3 Gy, just before oceans form; the mountains (cooler by altitude) crust first
+  ZONE_SAND_RAIN: 50,             // mm per year: ice-free land with less rain than this is sand, the rest is plain. Breeze's land rain is lumpy (dry interiors and rain shadows next to wet slopes and coasts), so 25 mm already makes about 30% of ice-free land sand, 50 mm about 35-45% and 100 mm about 45-55% (measured on 3 seeds at 1, 3 and 4.5 Gy)
+
   // --- Oceans ---
   BOIL_TEMP: 100,                 // above this global mean, no liquid water
   FULL_OCEAN_TEMP: 50,            // at or below this global mean, oceans reach their maximum

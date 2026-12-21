@@ -65,6 +65,7 @@
         <div id="legend-wrap" class="hidden">
           <canvas id="legend" width="256" height="1"></canvas>
           <div class="legend-labels"><span id="legend-lo"></span><span id="legend-hi"></span></div>
+          <div id="legend-zones" class="legend-labels legend-zones hidden"></div>
         </div>
         <div id="hover-info" class="hidden">&nbsp;</div>
       </div>
@@ -90,6 +91,7 @@
           <button class="map-nav-button" type="button" data-view="temperature" aria-label="Temperature" title="Temperature" aria-pressed="false">🌡️</button>
           <button class="map-nav-button" type="button" data-view="rainfall" aria-label="Rainfall" title="Rainfall" aria-pressed="false">🌧️</button>
           <button class="map-nav-button" type="button" data-view="wind" aria-label="Wind" title="Wind" aria-pressed="false">🌀</button>
+          <button class="map-nav-button" type="button" data-view="biome" aria-label="Biomes" title="Biomes" aria-pressed="false">🏜️</button>
           <button class="map-nav-button" type="button" data-view="life" aria-label="Life" title="Life" aria-pressed="false">🦀</button>
         </nav>
 
@@ -141,6 +143,7 @@
   <script src="js/carbon.js"></script>
   <script src="js/pulse.js"></script>
   <script src="js/breeze.js"></script>
+  <script src="js/zones.js"></script>
   <script src="js/world.js"></script>
   <script src="js/sim.js"></script>
   <script src="js/render.js"></script>

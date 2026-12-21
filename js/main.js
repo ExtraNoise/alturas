@@ -7,6 +7,7 @@ const els = {
   nameInput: $('name-input'), seedInput: $('seed-input'), btnNew: $('btn-new'), planetName: $('planet-name'),
   newPlanetModal: $('new-planet-modal'), newPlanetForm: $('new-planet-form'), btnCloseNewPlanet: $('btn-close-new-planet'),
   map: $('map'), mapColumn: document.querySelector('.map-column'), legend: $('legend'), legendLo: $('legend-lo'), legendHi: $('legend-hi'),
+  legendZones: $('legend-zones'),
   hover: $('hover-info'), btnMagnifier: $('btn-magnifier'),
   btnDisasters: $('btn-disasters'), disasterSubmenu: $('disaster-submenu'),
   btnVolcano: $('btn-volcano'), btnImpact: $('btn-impact'),
@@ -28,6 +29,7 @@ const LEGEND_LABELS = {
   life:        ['no life', 'life'],
   rainfall:    ['0 mm/yr', RAIN_MAX + '+ mm/yr'],
   wind:        ['calm', 'strong'],
+  biome:       ['', ''], // the biome legend names each block instead (see setView)
 };
 
 let world = null;
@@ -138,6 +140,13 @@ function setView(next) {
   drawLegend(els.legend, view);
   els.legendLo.textContent = LEGEND_LABELS[view][0];
   els.legendHi.textContent = LEGEND_LABELS[view][1];
+  // The biome legend is five blocks, so it gets a name under each one instead of a low and a high label.
+  const zoned = view === 'biome';
+  els.legendLo.parentElement.classList.toggle('hidden', zoned);
+  els.legendZones.classList.toggle('hidden', !zoned);
+  if (zoned && !els.legendZones.children.length) {
+    for (const type of Zones.TYPES) els.legendZones.appendChild(Object.assign(document.createElement('span'), { textContent: type.name }));
+  }
   dirty = true;
 }
 
@@ -175,7 +184,8 @@ function describeCell(x, y) {
   const life = world.life[i] ? ' · life' : '';
   const rain = world.seaLevel >= 0 ? ` · rain ${Math.round(Breeze.mmPerYear(world, i) / 10) * 10} mm/yr` : '';
   const wind = view === 'wind' ? ` · ${Breeze.beltName(world, y)}` : '';
-  return `(${x}, ${y}) · height ${world.height[i]} · ${world.temp[i].toFixed(0)}°C · ${terrain}${life}${rain}${wind}`;
+  const biome = view === 'biome' ? ` · ${Zones.TYPES[Zones.biome(world, i)].name.toLowerCase()}` : '';
+  return `(${x}, ${y}) · height ${world.height[i]} · ${world.temp[i].toFixed(0)}°C · ${terrain}${life}${rain}${wind}${biome}`;
 }
 
 // ---------- Game loop ----------
