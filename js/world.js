@@ -72,6 +72,8 @@ class World {
     this.oceanFraction = 0;              // 0..1, fraction of cells underwater
     this.seaLevel = -1;                  // cells with height <= seaLevel are water; -1 = no water yet
     this.oceansFormed = false;
+    this.oceanYear = -1;                 // year the oceans first formed (-1 = never): starts the weathering clock that turns bare rock to sand or plain (Zones)
+    this.oceanSea = -1;                  // the highest sea level the oceans have reached, kept after they boil away so Zones can still tell high ground from low
     this.lifeEmerged = false;
     this.lifeCount = 0;
 

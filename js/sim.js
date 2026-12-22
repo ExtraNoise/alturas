@@ -196,9 +196,11 @@ function updateOceans(world) {
   const diff = target - world.oceanFraction;
   world.oceanFraction += clamp(diff, -Config.OCEAN_RATE, Config.OCEAN_RATE);
   world.seaLevel = seaLevelFor(world.oceanFraction, world.cumHist, world.w * world.h);
+  if (world.seaLevel > world.oceanSea) world.oceanSea = world.seaLevel; // the highest the sea has stood
 
   if (!world.oceansFormed && world.seaLevel >= 0) {
     world.oceansFormed = true;
+    if (world.oceanYear < 0) world.oceanYear = world.year; // the weathering clock starts with the first rain
     world.logEvent('The planet has cooled enough for water to condense. Oceans begin to form.');
   } else if (world.oceansFormed && world.seaLevel < 0) {
     world.oceansFormed = false;

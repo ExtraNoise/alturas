@@ -135,6 +135,15 @@ const Config = {
   // --- Biomes (Zones; see zones.js) ---
   ZONE_MOLTEN_TEMP: 150,          // degrees C: a cell hotter than this is molten. The young planet starts at 340-400 C and crusts over by about 0.3 Gy, just before oceans form; the mountains (cooler by altitude) crust first
   ZONE_SAND_RAIN: 50,             // mm per year: ice-free land with less rain than this is sand, the rest is plain. Breeze's land rain is lumpy (dry interiors and rain shadows next to wet slopes and coasts), so 25 mm already makes about 30% of ice-free land sand, 50 mm about 35-45% and 100 mm about 45-55% (measured on 3 seeds at 1, 3 and 4.5 Gy)
+  ZONE_ROCK_YEARS: 100e6,         // years of wind and rain after the first oceans before the lowest bare rock has weathered into sand or plain (it starts when the oceans form; with no weather, rock stays rock)
+  ZONE_ROCK_HARDNESS: 30,         // height units above sea level that double the weathering time: high ground lasts longer (a cell at +30 needs 2x, at +60 needs 3x)
+  ZONE_ROCK_PEAK: 80,             // height above sea level from which ground is bare rock for good (about the top 8% of land). Until erosion exists (Erode), nothing wears the peaks down
+  ZONE_SHALLOW_DEPTH: 20,         // height units below sea level: water this shallow or less is shallow water
+  ZONE_OPEN_DEPTH: 30,            // ...down to this is open water; anything deeper is deep water
+  ZONE_LIGHT_ANGLE: 120,          // Biome view hillshade: where the light comes from, degrees counter-clockwise from east on the screen (90 = straight up, 180 = left, so 120 is up and a little left)
+  ZONE_LIGHT_ELEVATION: 45,       // degrees above the horizon (lower = longer shadows, more contrast)
+  ZONE_RELIEF: 0.06,              // how steeply a slope of 1 height unit per cell tilts the ground for the light (bigger = more dramatic)
+  ZONE_SHADE_STRENGTH: 0.7,        // how much the lighting darkens or brightens a color (0 = flat map)
 
   // --- Oceans ---
   BOIL_TEMP: 100,                 // above this global mean, no liquid water

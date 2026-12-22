@@ -39,8 +39,9 @@ class Renderer {
         rgb[1] = Palette.temperature[k + 1];
         rgb[2] = Palette.temperature[k + 2];
       } else if (view === 'biome') {
-        const c = Zones.TYPES[Zones.biome(world, i)].color; // flat colors, like the snow on the main map
-        rgb[0] = c[0]; rgb[1] = c[1]; rgb[2] = c[2];
+        const c = Zones.TYPES[Zones.biome(world, i)].color; // flat colors, like the snow on the main map...
+        const lit = Zones.shade(world, i);                  // ...lit by a fixed light from the upper left (land only)
+        rgb[0] = Math.min(255, c[0] * lit); rgb[1] = Math.min(255, c[1] * lit); rgb[2] = Math.min(255, c[2] * lit);
       } else if (view === 'rainfall') {
         const k = Palette.rainIndex(Breeze.mmPerYear(world, i));
         rgb[0] = Palette.rain[k]; rgb[1] = Palette.rain[k + 1]; rgb[2] = Palette.rain[k + 2];
