@@ -127,7 +127,7 @@ const Config = {
   BREEZE_HADLEY_CONTRAST: 37,     // Updraft: that reference contrast, degrees C (today's Sun: about 29 C at the equator, -8 C at the poles); the edge grows with its square root
   BREEZE_BELT_RELAX: 0.3,         // Updraft: share of the way the belts move toward the climate's anchors each update (inertia, about 3 My)
   BREEZE_EDDY_MIX: 0.1,           // Updraft: share of the difference with each neighbour that eddies mix per iteration (smears the bands, conserves moisture)
-  BREEZE_LAND_DRAG: 0.65,         // Updraft: wind over land as a share of the belt wind, before terrain acts
+  BREEZE_LAND_DRAG: 0.475,        // Updraft: wind over land as a share of the belt wind, before terrain acts (52.5% slower)
   BREEZE_BLOCK_POWER: 2,          // Updraft: shape of the blocking curve (blocked share = (rise / full-block rise) ^ this)
   BREEZE_BLOCK_RISE: 35,          // Gust: height gained per cell along the wind that blocks it completely (typical hills gain 5-15, steep ranges 20-37)
   BREEZE_RAIN_UNIT: 20400,        // mm per year for one unit of the model's rainfall rate (chosen so an Earth-like planet at today's Sun averages about 1000 mm)
@@ -143,7 +143,7 @@ const Config = {
   ZONE_LIGHT_ANGLE: 120,          // Biome view hillshade: where the light comes from, degrees counter-clockwise from east on the screen (90 = straight up, 180 = left, so 120 is up and a little left)
   ZONE_LIGHT_ELEVATION: 45,       // degrees above the horizon (lower = longer shadows, more contrast)
   ZONE_RELIEF: 0.06,              // how steeply a slope of 1 height unit per cell tilts the ground for the light (bigger = more dramatic)
-  ZONE_SHADE_STRENGTH: 0.7,        // how much the lighting darkens or brightens a color (0 = flat map)
+  ZONE_SHADE_STRENGTH: 0.4,        // how much the lighting darkens or brightens a color (0 = flat map)
 
   // --- Oceans ---
   BOIL_TEMP: 100,                 // above this global mean, no liquid water

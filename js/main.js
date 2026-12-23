@@ -28,13 +28,14 @@ const LEGEND_LABELS = {
   temperature: [TEMP_MIN + '°C', TEMP_MAX + '°C'],
   life:        ['no life', 'life'],
   rainfall:    ['0 mm/yr', RAIN_MAX + '+ mm/yr'],
-  wind:        ['calm', 'strong'],
+  wind:        ['dry · cold arrows', 'wet · warm arrows'],
+  atmosphere:  ['clear', 'overcast'],
   biome:       ['', ''], // the biome legend names each block instead (see setView)
 };
 
 let world = null;
 let renderer = null;
-let view = 'elevation';
+let view = 'biome';
 let running = false;
 let speedIndex = 1; // default to 10 ticks/s
 let tickAccumulator = 0;
@@ -90,7 +91,7 @@ function startNewPlanet() {
   renderer.spin = 0;
   spinVelocity = 0;
   setRunning(false);
-  setView('elevation');
+  setView('biome');
   closeNewPlanet();
   els.titleScreen.classList.add('hidden');
   els.game.classList.remove('hidden');
@@ -180,7 +181,7 @@ function updateStats() {
 function describeCell(x, y) {
   const i = y * world.w + x;
   const iced = world.ice[i] === 1;
-  const terrain = isWater(world, i) ? (iced ? 'sea ice' : 'water') : (iced ? 'snow' : 'land');
+  const terrain = isWater(world, i) ? (iced ? 'sea ice' : 'water') : (iced ? 'land ice' : 'land');
   const life = world.life[i] ? ' · life' : '';
   const rain = world.seaLevel >= 0 ? ` · rain ${Math.round(Breeze.mmPerYear(world, i) / 10) * 10} mm/yr` : '';
   const wind = view === 'wind' ? ` · ${Breeze.beltName(world, y)}` : '';

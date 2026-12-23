@@ -76,7 +76,7 @@ const Zones = {
     const k = Config.ZONE_RELIEF;
     const lit = (-k * gx * L.x - k * gy * L.y + L.z) / Math.sqrt(1 + k * k * (gx * gx + gy * gy)); // normal . light
     const m = 1 + Config.ZONE_SHADE_STRENGTH * (lit - L.z) / L.z;                              // flat ground: lit == L.z, so 1
-    return m < 0.4 ? 0.4 : m > 1.5 ? 1.5 : m;
+    return m < 0.6 ? 0.6 : m > 1.5 ? 1.5 : m;
   },
 
   // The direction the light comes from as a unit vector: x east, y south (down the screen), z up.

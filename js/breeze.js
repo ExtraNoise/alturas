@@ -285,7 +285,7 @@ const Breeze = {
     const n = w * h;
 
     if (seaLevel < 0) {                   // no oceans: nothing to evaporate, so no air moisture and no rain
-      b.q.fill(0); b.rain.fill(0); b.fall.fill(0); b.rainInit = false; b.belts = null; b.weather.fill(0); b.weatherFactor = 1; b.cloudy = false; b.meanRain = 0; b.landRain = 0; b.spun = false;
+      b.q.fill(0); b.rain.fill(0); b.fall.fill(0); b.cover.fill(0); b.rainInit = false; b.belts = null; b.weather.fill(0); b.weatherFactor = 1; b.cloudy = false; b.meanRain = 0; b.landRain = 0; b.spun = false;
       return;
     }
 

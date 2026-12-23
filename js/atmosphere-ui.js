@@ -74,11 +74,11 @@ class AtmosphereModal {
         <section class="modal-section">
           <h3>Albedo <em>(share of sunlight reflected)</em></h3>
           <div class="stat"><span>Planet as a whole</span><strong data-f="alb-planet"></strong></div>
-          <div class="stat"><span>Ice and snow cover</span><strong data-f="alb-ice"></strong></div>
+          <div class="stat"><span>Ice cover</span><strong data-f="alb-ice"></strong></div>
           <div class="stat"><span>Bare land</span><strong data-f="alb-land"></strong></div>
           <div class="stat"><span>Open water</span><strong data-f="alb-ocean"></strong></div>
           <div class="stat"><span>Sea ice</span><strong data-f="alb-seaice"></strong></div>
-          <div class="stat"><span>Snow on land</span><strong data-f="alb-snow"></strong></div>
+          <div class="stat"><span>Land ice</span><strong data-f="alb-snow"></strong></div>
           <div class="stat"><span>Clouds</span><strong data-f="alb-cloud"></strong></div>
           <p class="hint">Ground rows are the surface alone; the planet includes clouds. Clouds gather where the air is humid, thin over dry land. Each latitude row reflects as much as under an even 0.23 deck, so they shift the map, not the climate.</p>
         </section>
@@ -122,7 +122,7 @@ class AtmosphereModal {
           <canvas class="history" data-f="graph-albedo" width="580" height="160"></canvas>
           <div class="legend-row">
             <span class="key albedo">planetary albedo</span>
-            <span class="key ice">ice and snow cover</span>
+            <span class="key ice">ice cover</span>
           </div>
         </section>
 
