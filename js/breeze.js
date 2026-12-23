@@ -1,27 +1,27 @@
 // Breeze: wind, moisture and rainfall. Pure functions plus some state on the World; no drawing and no DOM.
 //
 // Breeze reads the climate (temperatures, sea level, ice) and fills in maps of wind and rainfall. Temperature
-// do not read the wind or rain back. Downpour lets the carbon cycle read WHERE it rains: each ice-free land cell
+// does not read the wind or rain back. Downpour lets the carbon cycle read WHERE it rains: each ice-free land cell
 // gets a weathering weight (see updateWeathering). Overcast lets the albedo read WHERE the air is humid: each
 // cell gets a cloud albedo (see updateClouds).
 //
-// A tick is 100,000 years, so everything here is an annual-mean climatology: the winds are a fixed pattern
-// by latitude, and the moisture field is the steady state that pattern settles into, not a weather forecast.
+// A tick is 100,000 years, so everything here is an annual-mean climatology, not a weather forecast. The wind belts
+// are tables by latitude, placed where the climate puts them (Updraft, see belts()), and each cell's wind is then
+// slowed and bent by the ground (Gust, see updateWind). The moisture field is the steady state those winds settle into.
 //
 // How it works, in one paragraph. Each cell holds a moisture amount q (in units where the air at 15 C is
-// full at 1). Moisture is carried along the wind (upwind steps, so it can't overshoot), picks up more from
-// open water (faster when the air is dry and the wind blows), dries out where air sinks (the subtropics) and
-// RAINS wherever the air is too humid for its latitude. How much air can hold falls steeply with temperature
-// (about 7% per degree), so air cooled by climbing a mountain rains on the windward slope and arrives on the
-// far side dry: that is the rain shadow. Land gives back a share of what falls on it (evaporation from soil
-// and plants), so wet coasts feed damper interiors. The moisture is relaxed toward its steady state with a
-// number of iterations per update; the last one is the rainfall rate of that update.
+// full at 1). Moisture is carried along the wind (flux-form upwind steps, so it is conserved and can't overshoot),
+// mixed a little by eddies, picks up more from open water (faster when the air is dry and the wind blows), dries out
+// where air sinks (the subtropics) and RAINS where the air is too humid for its latitude. How much air can hold
+// falls steeply with temperature (about 7% per degree), so air cooled by climbing a mountain rains on the windward
+// slope and arrives on the far side dry: that is the rain shadow. Land gives back a share of what falls on it
+// (evaporation from soil and plants), so wet coasts feed damper interiors. The moisture is relaxed toward its steady
+// state with a number of iterations per update; the last one is that update's rainfall rate, and the rain map is the
+// running average of the last few updates.
 //
 // Drizzle (what makes the rain map gradual). Rain switches on softly as the air nears its limit (a softplus, not a
-// step), so humid air drizzles a little before it pours and no cell is exactly dry. And the belts (winds, drying,
-// rain limit) are swung a few degrees north and south from one update to the next, as the seasons would, and the
-// rainfall map is the running average of the updates. With fixed belts and a hard limit the bands came out razor
-// sharp: on an Earth-like planet 47% of ocean and 68% of land cells read exactly zero.
+// step), so humid air drizzles a little before it pours. With a hard limit the bands came out razor sharp: on an
+// Earth-like planet 47% of ocean and 68% of land cells read exactly zero.
 
 const Breeze = {
   // ---------- Prescribed winds ----------
@@ -37,8 +37,8 @@ const Breeze = {
 
   // Where air sinks (the subtropical highs and the poles) it dries: this share of the moisture is lost
   // each iteration without raining out.
-  // (Updraft: weaker than before, 0.032 at the peak instead of 0.08. The belts used to swing 7 degrees, which smeared
-  // this band; fixed in place, the full strength left the subtropical sea nearly rainless.)
+  // (Kept weak, 0.032 at the peak: these belts stay put unless the climate moves them, and at 0.08 the subtropical sea was
+  // left nearly rainless.)
   SUBSIDENCE: [[0, 0], [10, 0], [20, 0.02], [28, 0.032], [35, 0.012], [45, 0.004], [55, 0], [65, 0.008], [90, 0.02]],
 
   // How humid the air (as a share of full) has to be before it rains at this latitude. Lower where air is
@@ -123,18 +123,13 @@ const Breeze = {
     if (cached) return cached;
     if (Breeze._rows.size > 200) Breeze._rows.clear();
     const r = { h, u: new Float64Array(h), v: new Float64Array(h), speed: new Float64Array(h),
-                stepX: new Float64Array(h), stepY: new Float64Array(h), sub: new Float64Array(h), rhCrit: new Float64Array(h) };
+                sub: new Float64Array(h), rhCrit: new Float64Array(h) };
     for (let y = 0; y < h; y++) {
       const lat = 90 - 180 * (y + 0.5) / h;           // degrees, north positive
       const beltLat = Breeze.warp(lat, belts);        // where this row sits relative to the belts, in the tables' terms
       const a = Math.abs(beltLat), sign = beltLat >= 0 ? 1 : -1;
       const u = Breeze.interp(Breeze.U, a), v = sign * Breeze.interp(Breeze.V, a);
-      const cosLat = Math.max(Math.cos(lat * Math.PI / 180), 0.3); // cells get narrower toward the poles
       r.u[y] = u; r.v[y] = v; r.speed[y] = Math.hypot(u, v);
-      // Cells moved per iteration (positive = east, or toward higher row numbers = south). Kept under 1
-      // so the upwind step is a plain blend of two cells.
-      r.stepX[y] = Math.max(-0.95, Math.min(0.95, Config.BREEZE_COURANT_X * u / cosLat));
-      r.stepY[y] = Math.max(-0.95, Math.min(0.95, -Config.BREEZE_COURANT_Y * v));
       r.sub[y] = Breeze.interp(Breeze.SUBSIDENCE, a);
       r.rhCrit[y] = Breeze.interp(Breeze.RH_CRIT, a);
     }
@@ -182,10 +177,12 @@ const Breeze = {
     return world.breeze.rain[i] * Config.BREEZE_RAIN_UNIT;
   },
 
-  // A short name for the wind belt at a latitude row, for the hover text.
+  // A short name for the wind belt at a latitude row, for the hover text. Reads the row through the same warp as the
+  // winds, so the name follows the belts; 35 and 62 are where the U table changes direction.
   beltName(world, y) {
-    const lat = Math.abs(90 - 180 * (y + 0.5) / world.h);
-    return lat < 30 ? 'trade winds' : lat < 62 ? 'westerlies' : 'polar easterlies';
+    const lat = 90 - 180 * (y + 0.5) / world.h;
+    const a = Math.abs(Breeze.warp(lat, world.breeze.belts || Breeze.DEFAULT_BELTS));
+    return a < 35 ? 'trade winds' : a < 62 ? 'westerlies' : 'polar easterlies';
   },
 
   // Gust: each cell's own wind. The belt wind of its row is slowed where it climbs a slope and bent along the
@@ -475,8 +472,8 @@ const Breeze = {
   // would count that twice and move the tuned thermostat. So each ice-free land cell's rain is taken relative to
   // the mean over ice-free land (x, mean 1) and passed through a saturating curve, x / (x + S), scaled to
   // 1 at x = 1. A wet coast gains less than a dry interior loses, so a planet with a big dry interior weathers
-  // a little less in total. Dry land keeps WEATHERING_DRY_FLOOR of the rate (Breeze's last iteration rains on only
-  // about a third of ice-free land, so a hard zero would make most rock inert). WEATHERING_RAIN_NORM sets default
+  // a little less in total. Dry land keeps WEATHERING_DRY_FLOOR of the rate (dew and groundwater, so no rock is
+  // ever completely inert). WEATHERING_RAIN_NORM sets default
   // planets to average 1. Ground under ice or water does not weather (weight 0), as before. If it rains
   // nowhere the weights fall back to uniform.
   updateWeathering(world) {

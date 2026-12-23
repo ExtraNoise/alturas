@@ -27,7 +27,6 @@ const LEGEND_LABELS = {
   elevation:   ['low', 'high'],
   temperature: [TEMP_MIN + '°C', TEMP_MAX + '°C'],
   life:        ['no life', 'life'],
-  rainfall:    ['0 mm/yr', RAIN_MAX + '+ mm/yr'],
   wind:        ['dry · cold arrows', 'wet · warm arrows'],
   atmosphere:  ['clear', 'overcast'],
   biome:       ['', ''], // the biome legend names each block instead (see setView)
@@ -141,7 +140,7 @@ function setView(next) {
   drawLegend(els.legend, view);
   els.legendLo.textContent = LEGEND_LABELS[view][0];
   els.legendHi.textContent = LEGEND_LABELS[view][1];
-  // The biome legend is five blocks, so it gets a name under each one instead of a low and a high label.
+  // The biome legend is a row of blocks, one per type, so it gets a name under each one instead of a low and a high label.
   const zoned = view === 'biome';
   els.legendLo.parentElement.classList.toggle('hidden', zoned);
   els.legendZones.classList.toggle('hidden', !zoned);

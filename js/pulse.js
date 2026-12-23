@@ -15,7 +15,8 @@
 // describe what they added; none of them touch the atmosphere themselves.
 //
 // The veil is a negative forcing in W/m^2, added to the greenhouse forcing in updateClimate and in
-// the carbon cycle, so it chills the planet exactly like a CO2 drop would, and ice answers to it.
+// the carbon cycle, so it chills the air and sea like a CO2 drop would. Ice is the exception: it feels
+// only Config.PULSE_ICE_RESPONSE of the veil (0 by default), so a short chill cannot lock in a snowball.
 //
 // Natural events use their own seeded random stream (world.pulseRand), and always draw the same
 // number of values per tick, so the same seed and ticks give the same history, and adding or

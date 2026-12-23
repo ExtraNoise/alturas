@@ -70,7 +70,7 @@ const Config = {
   WEATHERING_TEMP_SCALE: 13.7,    // degrees C of warming that multiplies weathering by e (about 2.7)
   WEATHERING_MAX_BOOST: 30,       // cap on how much heat can speed up weathering
   WEATHERING_RAIN_HALF: 1,        // Downpour: land weathers as x / (x + this), x = a cell's rain relative to the ice-free land mean. Lower = saturates sooner (rainy coasts gain less, dry interiors lose less)
-  WEATHERING_DRY_FLOOR: 0.15,     // Downpour: share of its weathering that land keeps with no rain at all (dew, groundwater, the rain the last iteration happened to miss). Breeze rains on only about a third of the ice-free land in any one iteration, so without a floor most land would weather nothing
+  WEATHERING_DRY_FLOOR: 0.15,     // Downpour: share of its weathering that land keeps with no rain at all (dew, groundwater), so bone-dry rock is never completely inert. Only a small safety net since Drizzle made the rain map smooth
   WEATHERING_RAIN_NORM: 0.66,       // Downpour: divides the rain weights so default planets average 1, i.e. weather as much as before (set from the calibration runs)
   OCEAN_CARBON_RATIO: 50,         // a full ocean holds this many times the carbon in the air above it
   LIFE_BURIAL: 0.2,               // share of volcanic output that a fully colonised ocean buries as organic carbon
@@ -110,7 +110,8 @@ const Config = {
   ],
 
   // --- Wind and rain (Breeze; see breeze.js) ---
-  // Diagnostic only: these maps do not feed back into the climate yet.
+  // Temperature does not read wind or rain. Weathering reads where it rains (Downpour) and albedo reads where
+  // the air is humid (Overcast).
   BREEZE_STRIDE: 10,              // ticks between updates (it is the costliest part of a tick; the climate barely moves in a million years)
   BREEZE_ITERATIONS: 24,          // relaxation steps per update; the moisture field starts from the last update's
   BREEZE_SPINUP_ITERATIONS: 150,  // the first update after oceans appear starts from nothing and needs more
@@ -137,7 +138,7 @@ const Config = {
   ZONE_SAND_RAIN: 50,             // mm per year: ice-free land with less rain than this is sand, the rest is plain. Breeze's land rain is lumpy (dry interiors and rain shadows next to wet slopes and coasts), so 25 mm already makes about 30% of ice-free land sand, 50 mm about 35-45% and 100 mm about 45-55% (measured on 3 seeds at 1, 3 and 4.5 Gy)
   ZONE_ROCK_YEARS: 100e6,         // years of wind and rain after the first oceans before the lowest bare rock has weathered into sand or plain (it starts when the oceans form; with no weather, rock stays rock)
   ZONE_ROCK_HARDNESS: 30,         // height units above sea level that double the weathering time: high ground lasts longer (a cell at +30 needs 2x, at +60 needs 3x)
-  ZONE_ROCK_PEAK: 80,             // height above sea level from which ground is bare rock for good (about the top 8% of land). Until erosion exists (Erode), nothing wears the peaks down
+  ZONE_ROCK_PEAK: 80,             // height above sea level from which ground is bare rock for good (0.2 to 4% of the land, measured on 8 seeds). Until erosion exists (Erode), nothing wears the peaks down
   ZONE_SHALLOW_DEPTH: 20,         // height units below sea level: water this shallow or less is shallow water
   ZONE_OPEN_DEPTH: 30,            // ...down to this is open water; anything deeper is deep water
   ZONE_LIGHT_ANGLE: 120,          // Biome view hillshade: where the light comes from, degrees counter-clockwise from east on the screen (90 = straight up, 180 = left, so 120 is up and a little left)

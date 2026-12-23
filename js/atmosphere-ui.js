@@ -1,7 +1,6 @@
-// The Atmosphere window: live readouts, the surface albedo control, the pulse buttons (volcanoes and
-// meteors), the carbon cycle, and history graphs. It only reads the World (and changes
-// world.surfaceAlbedo and world.naturalPulses, and asks Pulse.spawn to set off an event); the physics
-// lives in atmosphere.js, albedo.js, carbon.js and pulse.js.
+// The Atmosphere window: live readouts, the surface albedo control, the veil left by volcanoes and meteors,
+// the carbon cycle, and history graphs. It only reads the World (and changes world.surfaceAlbedo); the physics
+// lives in atmosphere.js, albedo.js, carbon.js and pulse.js. The event buttons live on the map (see main.js).
 //
 // Layout: a 16:9 window (see css/style.css) with three columns. Left: sunlight, temperature and the
 // carbon cycle. Middle: the control, albedo and gases. Right: the history graphs, sized to match
@@ -136,7 +135,6 @@ class AtmosphereModal {
     this.f = {};
     this.modal.body.querySelectorAll('[data-f]').forEach((el) => { this.f[el.dataset.f] = el; });
 
-
     this.f['albedo-input'].addEventListener('input', () => {
       const world = this.getWorld();
       if (!world) return;
@@ -146,28 +144,6 @@ class AtmosphereModal {
       this.onChange();
     });
     this.modal.onOpen = () => this.update();
-  }
-
-  // One button per event class. Pressing it sets the event off at its nominal size.
-  buildPulseButtons(source, classes, container) {
-    for (const cls of classes) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = cls.name;
-      const bits = [];
-      if (cls.co2) bits.push('adds ' + formatBar(cls.co2) + ' of CO\u2082');
-      if (cls.aerosol) bits.push('haze depth ' + cls.aerosol);
-      if (cls.dust) bits.push('dust depth ' + cls.dust);
-      b.title = bits.join(', ');
-      b.addEventListener('click', () => {
-        const world = this.getWorld();
-        if (!world) return;
-        Pulse.spawn(world, source, cls.id);
-        this.onChange();
-        this.update();
-      });
-      container.appendChild(b);
-    }
   }
 
   get isOpen() { return this.modal.isOpen; }
