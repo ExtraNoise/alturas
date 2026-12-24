@@ -16,7 +16,7 @@ function rampColor(stops, v) {
   return stops[stops.length - 1][1];
 }
 
-// SimEarth-style height ramp: near-black -> brown -> near-white.
+// Height ramp: near-black low -> brown middle -> near-white high.
 const ELEVATION_STOPS = [
   [0,   [14, 14, 15]],
   [85,  [57, 51, 47]],
@@ -42,18 +42,18 @@ const TEMP_STOPS = [
 const RAIN_MAX = 3000;
 const RAIN_STOPS = [
   [0,    [232, 214, 160]],
-  [150,  [212, 190, 120]],
-  [400,  [170, 200, 110]],
-  [900,  [80, 170, 100]],
+  [50,   [224, 214, 120]], // Hyper-arid
+  [250,  [170, 200, 110]], // Below this is a desert
+  [600,  [80, 170, 100]],  // It's, like, California
   [1600, [30, 130, 130]],
-  [2400, [30, 90, 170]],
+  [2700, [30, 90, 170]],
   [3000, [60, 50, 150]],
 ];
 
 const SHALLOW_WATER = [60, 130, 200];
 const DEEP_WATER = [8, 24, 90];
-const LIFE_COLOR = [90, 230, 110];
 const ICE_COLOR = [236, 244, 250];
+const LIFE_COLOR = [90, 230, 110];
 
 // Precomputed lookup tables so drawing is just array reads.
 const Palette = {

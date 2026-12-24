@@ -1,5 +1,7 @@
 // UI glue: menu, controls, game loop. Everything simulation-related lives in sim.js / world.js.
 
+console.log('HACK THE PLANET!!');
+
 const $ = (id) => document.getElementById(id);
 
 const els = {
