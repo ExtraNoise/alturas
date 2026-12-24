@@ -499,10 +499,5 @@ canvas.history { width: 100%; height: auto; display: block; border: 1px solid va
 .legend-row .volcano::before { background: #d9a441; }
 .legend-row .impact::before { background: #b48ad9; }
 
-/* The pulse buttons: one per volcano or meteor class. */
-.pulse-row { display: grid; grid-template-columns: 64px 1fr; align-items: start; gap: 8px; padding: 4px 0; }
-.pulse-row > span { color: var(--dim); padding-top: 5px; }
-.pulse-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
-.pulse-buttons button { font-size: 12px; padding: 4px 8px; }
 label.check { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; color: var(--dim); font-size: 12px; }
 label.check input { accent-color: var(--accent); margin: 0; }
