@@ -9,8 +9,15 @@
 //            the reverse. It needs liquid water, so a planet with no oceans has no thermostat.
 //   Sink 2:  life buries a little organic carbon (it does not release oxygen yet; that is part
 //            of a later methane and oxygen step).
-//   Buffer:  the ocean holds far more CO2 than the air. The model keeps one number, the
-//            "mobile carbon" (air + ocean together), and splits it by how much ocean there is.
+//   Stores:  the air (world.atmo.pCO2) and the ocean (world.carbon.ocean), kept apart (Fizz).
+//
+// The two stores trade CO2 through open water, fast enough to agree within one tick:
+//   - a cold sea holds more than a warm one, so warming pushes some CO2 back into the air;
+//   - the sea saturates: it can only take so much, however thick the sky gets;
+//   - sea ice seals it off. Under a snowball, volcanic CO2 piles up in the air (the rocks are
+//     buried too), until the greenhouse is strong enough to break the ice.
+// Weathering alone decides where the air's CO2 settles in the long run. The ocean only changes how
+// fast it gets there, which is why the stores could be split without retuning the thermostat.
 //
 // Units: carbon is counted as the pressure of CO2 it would make if it were all in the air (bar).
 // A tick is 100,000 years, far longer than the air and ocean take to settle, and weathering can
@@ -18,9 +25,71 @@
 // directly (an "implicit" step) instead of nudging it forward, which cannot overshoot or flip-flop.
 
 const Carbon = {
-  // Fraction of the mobile carbon that sits in the air.
-  atmosphereShare(oceanFraction) {
-    return 1 / (1 + Config.OCEAN_CARBON_RATIO * oceanFraction / Config.MAX_OCEAN_FRACTION);
+  // Share of the sea (by area) that is not under ice. 0 with no sea.
+  openSea(world) {
+    const { w, h, height, ice, seaLevel } = world;
+    if (seaLevel < 0) return 0;
+    const { cosCenter } = Atmosphere.geometry(h);
+    let sea = 0, open = 0;
+    for (let y = 0; y < h; y++) {
+      for (let i = y * w, end = i + w; i < end; i++) {
+        if (height[i] > seaLevel) continue;
+        sea += cosCenter[y];
+        if (!ice[i]) open += cosCenter[y];
+      }
+    }
+    return sea > 0 ? open / sea : 0;
+  },
+
+  // This tick's terms of trade between air and sea:
+  //   open   share of the sea that is ice-free
+  //   rate   how far the sea gets toward balance with the air (1 = all the way, 0 = sealed)
+  //   wet    how much ocean there is (1 = full)
+  //   ratio  how much the sea holds per bar in a thin sky (more when cold)
+  // With no sea at all, rate is 1 and wet is 0: everything the ocean held goes back to the air.
+  exchange(world) {
+    const wet = world.seaLevel < 0 ? 0 : Math.min(1, world.oceanFraction / Config.MAX_OCEAN_FRACTION);
+    const open = Carbon.openSea(world);
+    const t = clamp(world.seaTemp, -2, 100); // liquid sea water
+    return {
+      open, wet,
+      rate: wet > 0 ? clamp(open / Config.OCEAN_SEAL_OPEN, 0, 1) : 1,
+      ratio: Config.OCEAN_CARBON_RATIO * Math.exp((Config.WEATHERING_REF_TEMP - t) / Config.OCEAN_SOLUBILITY_SCALE),
+    };
+  },
+
+  // What the sea would hold in balance with `air` bar of CO2. Nearly `ratio` times the air when
+  // the sky is thin, levelling off at the ocean's capacity when it is thick.
+  oceanBalance(air, ex) {
+    const c = ex.ratio * air, max = Config.OCEAN_CARBON_CAPACITY;
+    return (ex.wet * c * max) / (c + max);
+  },
+
+  // The sea's store after trading with `air`, starting from `before`.
+  oceanAfter(air, before, ex) {
+    return before + ex.rate * (Carbon.oceanBalance(air, ex) - before);
+  },
+
+  // Finds the air's CO2 (bar) where g(air) = 0. g must rise with air. Bisects by ratio so it
+  // works anywhere from 1e-12 to hundreds of bar.
+  solve(g, hi) {
+    let lo = 1e-12;
+    if (!(hi > lo)) return 0;
+    for (let i = 0; i < 80; i++) {
+      const mid = Math.sqrt(lo * hi);
+      if (g(mid) < 0) lo = mid; else hi = mid;
+    }
+    return hi;
+  },
+
+  // Adds CO2 to the sky between ticks (pulses). Open water takes its share at once.
+  add(world, co2) {
+    const c = world.carbon, ex = Carbon.exchange(world);
+    const total = world.atmo.pCO2 + c.ocean + co2;
+    const air = Carbon.solve((a) => a + Carbon.oceanAfter(a, c.ocean, ex) - total, total);
+    c.ocean = total - air;
+    world.atmo.pCO2 = air;
+    c.pulsed += co2;
   },
 
   // How much surface there is for rain to work on, relative to a full-ocean planet:
@@ -33,9 +102,8 @@ const Carbon = {
   },
 
   // Fills `out` with the flows (bar per million years) and temperature for a trial amount of
-  // mobile carbon `x`, given everything else about the world this tick.
-  flows(out, x, ctx) {
-    const p = ctx.share * x; // CO2 in the air
+  // CO2 `p` in the air, given everything else about the world this tick.
+  flows(out, p, ctx) {
     const forcing = Atmosphere.forcingCO2(p) + ctx.ch4Forcing + ctx.pulseForcing;
     const t = Atmosphere.meanSeaLevelTemp(ctx.solarConstant, ctx.albedo, forcing) + ctx.coreTemp;
 
@@ -61,11 +129,13 @@ const Carbon = {
 function updateCarbon(world) {
   const c = world.carbon;
   const dt = Config.YEARS_PER_TICK / 1e6; // million years
-  const cells = world.w * world.h;
-  const oceanCells = world.oceanFraction * cells;
+  const oceanCells = world.oceanFraction * world.w * world.h;
+  // The deep sea warms and cools slowly. Without that lag, a brief chill has cold water gulp CO2,
+  // which deepens the chill, and the ice keeps what it gained. With no sea it just tracks the surface.
+  world.seaTemp += (world.meanTemp - world.seaTemp) * (world.seaLevel < 0 ? 1 : Config.OCEAN_TEMP_RELAX);
+  const ex = Carbon.exchange(world);
 
   const ctx = {
-    share: Carbon.atmosphereShare(world.oceanFraction),
     area: Carbon.weatheringArea(world.oceanFraction) * (1 - world.iceFraction) * world.breeze.weatherFactor, // Downpour: rain distribution
     lifeShare: oceanCells > 0 ? clamp(world.lifeCount / oceanCells, 0, 1) : 0,
     solarConstant: Config.SOLAR_CONSTANT * Atmosphere.luminosity(world.year),
@@ -75,32 +145,26 @@ function updateCarbon(world) {
     coreTemp: coreTemperature(world),
   };
 
-  // Find the end-of-tick mobile carbon x where   x = x_old + dt * (outgassing - sinks(x)).
-  // Sinks only grow as x grows, so the difference g(x) rises steadily and has exactly one root.
-  // Bisect it, halving the ratio between the bounds each time so it works from 1e-12 to 100 bar.
+  // Find the end-of-tick air CO2 where
+  //   air + ocean(air)  =  old air + old ocean + dt * (outgassing - sinks(air)).
+  // The left side rises with the air and the sinks only grow with it, so there is exactly one root.
   const out = {};
   const supply = Config.VOLCANIC_CO2;
-  const xOld = c.mobile;
-  let lo = 1e-12;
-  let hi = xOld + dt * supply; // the sinks can't make carbon, so x can never end above this
-  const g = (x) => {
-    Carbon.flows(out, x, ctx);
-    return x - xOld - dt * (supply - out.weathering - out.burial);
+  const before = world.atmo.pCO2 + c.ocean;
+  const g = (air) => {
+    Carbon.flows(out, air, ctx);
+    return air + Carbon.oceanAfter(air, c.ocean, ex) - before - dt * (supply - out.weathering - out.burial);
   };
-  if (hi > lo) {
-    for (let i = 0; i < 80; i++) {
-      const mid = Math.sqrt(lo * hi);
-      if (g(mid) < 0) lo = mid; else hi = mid;
-    }
-  }
-  const x = hi;
-  Carbon.flows(out, x, ctx);
+  const air = Carbon.solve(g, before + dt * supply); // the sinks can't make carbon
+  Carbon.flows(out, air, ctx);
 
-  c.mobile = x;
+  c.ocean = Carbon.oceanAfter(air, c.ocean, ex);
+  c.openSea = ex.open;
+  c.exchange = ex.rate;
   c.outgassing = supply;
   c.weathering = out.weathering;
   c.burial = out.burial;
   c.buriedCarbonate += out.weathering * dt;
   c.buriedOrganic += out.burial * dt;
-  world.atmo.pCO2 = ctx.share * x;
+  world.atmo.pCO2 = air;
 }

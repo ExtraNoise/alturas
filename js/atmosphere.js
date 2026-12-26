@@ -32,7 +32,10 @@ const Atmosphere = {
   // share of the air, so a thick CO2 atmosphere keeps trapping more heat.
   forcingCO2(pBar) {
     // Myhre et al. (1998): a logarithm, so each doubling adds the same heat.
-    const f = pBar > 0 ? 5.35 * Math.log(pBar / Config.CO2_REF_PRESSURE) : -Infinity;
+    let f = pBar > 0 ? 5.35 * Math.log(pBar / Config.CO2_REF_PRESSURE) : -Infinity;
+    // That law was fitted for thin skies and falls far short in thick ones (pressure broadens
+    // the absorption bands). This extra term is what lets a snowball's CO2 pile-up break the ice.
+    if (pBar > Config.CO2_THICK_PRESSURE) f += Config.CO2_THICK_FORCING * Math.log(pBar / Config.CO2_THICK_PRESSURE);
     return Math.max(f, -Config.MAX_GREENHOUSE_LOSS); // a nearly empty sky isn't infinitely cold
   },
 

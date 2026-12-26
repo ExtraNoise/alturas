@@ -495,6 +495,8 @@ canvas.history { width: 100%; height: auto; display: block; border: 1px solid va
 .legend-row .pole::before { background: #6fa8e8; }
 .legend-row .albedo::before { background: #e8e2da; }
 .legend-row .ice::before { background: #bcd9f5; }
+.legend-row .co2::before { background: #7fd18b; }
+.legend-row .sea::before { background: #5ab4c4; }
 .legend-row .low::before { background: #7d766d; }
 .legend-row .volcano::before { background: #d9a441; }
 .legend-row .impact::before { background: #b48ad9; }

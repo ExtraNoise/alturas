@@ -109,7 +109,7 @@ function updateIceEvents(world) {
   }
   if (!world.snowball && f >= Config.SNOWBALL_ICE) {
     world.snowball = true;
-    world.logEvent('The planet has frozen over. A snowball world.');
+    world.logEvent('The planet has frozen over. A snowball world. Volcanic CO₂ starts piling up over the ice.');
   } else if (world.snowball && f <= Config.SNOWBALL_THAW) {
     world.snowball = false;
     world.logEvent('The ice is retreating. The snowball has thawed.');
@@ -135,6 +135,7 @@ function recordHistory(world) {
   hist.equator.push(world.equatorTemp);
   hist.pole.push(world.poleTemp);
   hist.co2.push(world.atmo.pCO2);
+  hist.ocean.push(world.carbon.ocean);
   hist.albedo.push(world.planetaryAlbedo);
   hist.ice.push(world.iceFraction);
   hist.low.push(hist.windowLow);
@@ -142,7 +143,7 @@ function recordHistory(world) {
   hist.windowLow = Infinity;
   hist.windowVeil = 0;
   if (hist.year.length > Config.HISTORY_MAX_POINTS) {
-    for (const key of ['year', 'mean', 'equator', 'pole', 'co2', 'albedo', 'ice']) hist[key] = hist[key].filter((_, i) => i % 2 === 0);
+    for (const key of ['year', 'mean', 'equator', 'pole', 'co2', 'ocean', 'albedo', 'ice']) hist[key] = hist[key].filter((_, i) => i % 2 === 0);
     for (const key of ['low', 'veil']) {
       const pairs = [];
       for (let i = 0; i < hist[key].length; i += 2) pairs.push(Math.min(hist[key][i], hist[key][i + 1] ?? Infinity));
@@ -165,6 +166,7 @@ function noteHistory(world) {
   hist.equator[n - 1] = world.equatorTemp;
   hist.pole[n - 1] = world.poleTemp;
   hist.co2[n - 1] = world.atmo.pCO2;
+  hist.ocean[n - 1] = world.carbon.ocean;
   hist.albedo[n - 1] = world.planetaryAlbedo;
   hist.ice[n - 1] = world.iceFraction;
   hist.low[n - 1] = Math.min(hist.low[n - 1], world.meanTemp);

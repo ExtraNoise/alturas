@@ -2,7 +2,7 @@
 //
 // A pulse puts something into the atmosphere, and then the sinks take it back out:
 //
-//   CO2       joins the carbon cycle's mobile carbon (world.carbon.mobile). The same sinks that
+//   CO2       goes into the air, and open water takes its share (Carbon.add). The same sinks that
 //             handle volcanic outgassing (ocean dissolution, rock weathering, life burial; see
 //             carbon.js) pull it down again, so a big dump is a spike followed by a long recovery.
 //   aerosols  a sulfate haze, held as optical depth (how opaque the veil is). It cools the planet
@@ -53,17 +53,14 @@ const Pulse = {
 
   // The one doorway. `what` = { source, label, co2, aerosol, dust, text, mark, size }:
   //   source  who did it ('volcano', 'impact', later 'wildfire', 'industry'...)
-  //   co2     bar of CO2 added to the mobile carbon
+  //   co2     bar of CO2 added to the air
   //   aerosol, dust   optical depth added to the veil
   //   text    log line (omit for none)
   //   mark    put a marker on the history graphs
   emit(world, what) {
     const co2 = what.co2 || 0, aerosol = what.aerosol || 0, dust = what.dust || 0;
     if (co2 > 0) {
-      const c = world.carbon;
-      c.mobile += co2;
-      c.pulsed += co2;
-      world.atmo.pCO2 = Carbon.atmosphereShare(world.oceanFraction) * c.mobile;
+      Carbon.add(world, co2);
     }
     world.pulse.aerosol += aerosol;
     world.pulse.dust += dust;
