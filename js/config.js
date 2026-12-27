@@ -72,13 +72,19 @@ const Config = {
   WEATHERING_RAIN_HALF: 1,        // Downpour: land weathers as x / (x + this), x = a cell's rain relative to the ice-free land mean. Lower = saturates sooner (rainy coasts gain less, dry interiors lose less)
   WEATHERING_DRY_FLOOR: 0.15,     // Downpour: share of its weathering that land keeps with no rain at all (dew, groundwater), so bone-dry rock is never completely inert. Only a small safety net since Drizzle made the rain map smooth
   WEATHERING_RAIN_NORM: 0.66,       // Downpour: divides the rain weights so default planets average 1, i.e. weather as much as before (set from the calibration runs)
-  OCEAN_CARBON_RATIO: 50,         // a full ocean holds this many times the carbon in the air above it
+  OCEAN_CARBON_RATIO: 50,         // Fizz: under a thin sky, a full ocean at WEATHERING_REF_TEMP holds this many times the air's carbon
+  OCEAN_CARBON_CAPACITY: 2,       // bar: the most a full ocean can hold (it saturates). Keeps a thaw from swallowing the CO2 that broke the ice
+  OCEAN_SOLUBILITY_SCALE: 25,     // degrees C of cooling that multiplies what the sea holds by e
+  OCEAN_TEMP_RELAX: 0.02,         // share of the way the deep sea's temperature moves toward the surface mean each tick (0.02 = about 5 My). Too quick and cold spells feed themselves
+  OCEAN_SEAL_OPEN: 0.1,           // ice-free share of the sea below which air-sea exchange chokes off (0 open = sealed)
+  CO2_THICK_PRESSURE: 0.2,        // bar of CO2 above which the extra thick-sky greenhouse starts (a settled default planet stays far below)
+  CO2_THICK_FORCING: 7,           // W/m^2 for each e-fold above that, on top of the usual law. Sets how long a snowball lasts
   LIFE_BURIAL: 0.2,               // share of volcanic output that a fully colonised ocean buries as organic carbon
   LIFE_BURIAL_HALF_PRESSURE: 0.0001, // bar of CO2 at which life's burial runs at half speed (thin air starves it)
 
   // --- Pulses (Pulse; see pulse.js) ---
   // A pulse is a sudden addition to the sky: CO2, aerosols (sulfate haze) or dust. CO2 joins the
-  // carbon cycle's mobile carbon and the usual sinks pull it down again. Aerosols and dust are held
+  // air's CO2 and the usual sinks pull it down again. Aerosols and dust are held
   // as "optical depth" (how opaque the veil is) and fade away with the lifetimes below.
   //
   // Game-time stretch: real aerosols last a year or two and dust a few months, which a 100,000 year
@@ -96,7 +102,7 @@ const Config = {
 
   // Event classes, smallest first. `rate` is the chance per tick of that class (natural events draw
   // from their own seeded random stream, so adding them does not change terrain or life).
-  // co2 is bar of CO2 added to the mobile carbon (for scale, volcanoes outgas 0.007 bar per tick
+  // co2 is bar of CO2 added to the air (for scale, volcanoes outgas 0.007 bar per tick
   // anyway); aerosol and dust are optical depth. `log: false` events are too small to note in the log.
   VOLCANO_CLASSES: [
     { id: 'eruption', name: 'Large eruption', co2: 0.002, aerosol: 0.3, rate: 0.01,   log: false },

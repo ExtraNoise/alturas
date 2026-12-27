@@ -39,9 +39,11 @@ class AtmosphereModal {
           <div class="stat"><span>Rain share of land</span><strong data-f="c-rain"></strong></div>
           <div class="stat"><span>Buried by life</span><strong data-f="c-bury"></strong></div>
           <div class="stat"><span>Dissolved in ocean</span><strong data-f="c-ocean"></strong></div>
+          <div class="stat"><span>Air\u2013sea exchange</span><strong data-f="c-exchange"></strong></div>
           <div class="stat"><span>Locked in rock</span><strong data-f="c-rock"></strong></div>
           <p class="hint">Warm, wet planets weather faster and pull CO\u2082 down; cold ones let it build up.
-            That is the thermostat. Without oceans, or under ice, there is no weathering. Rain share of land is how well the
+            That is the thermostat. Without oceans, or under ice, there is no weathering. Cold seas hold more CO\u2082, but only
+            so much; sea ice seals them off, so a snowball's volcanic CO\u2082 piles up until it breaks the ice. Rain share of land is how well the
             rain falls on the rock: 100% matches a default planet, less means a dry interior is holding weathering back.</p>
         </section>
       </div>
@@ -112,8 +114,12 @@ class AtmosphereModal {
         </section>
 
         <section class="modal-section">
-          <h3>Carbon dioxide history <em>(in the air, log scale)</em></h3>
+          <h3>Carbon dioxide history <em>(log scale)</em></h3>
           <canvas class="history" data-f="graph-co2" width="580" height="170"></canvas>
+          <div class="legend-row">
+            <span class="key co2">in the air</span>
+            <span class="key sea">dissolved in ocean</span>
+          </div>
         </section>
 
         <section class="modal-section">
@@ -197,7 +203,8 @@ class AtmosphereModal {
     f['c-weather'].textContent = c.weathering.toFixed(3);
     f['c-rain'].textContent = Math.round(world.breeze.weatherFactor * 100) + '%';
     f['c-bury'].textContent = c.burial.toFixed(3);
-    f['c-ocean'].textContent = formatBar(Math.max(0, c.mobile - a.pCO2)) ;
+    f['c-ocean'].textContent = formatBar(c.ocean);
+    f['c-exchange'].textContent = world.seaLevel < 0 ? 'no sea' : c.exchange >= 1 ? 'open' : c.exchange <= 0 ? 'sealed by ice' : Math.round(c.exchange * 100) + '% (icing over)';
     f['c-rock'].textContent = formatBar(c.buriedCarbonate + c.buriedOrganic);
 
     const pulse = world.pulse;
@@ -259,13 +266,17 @@ class AtmosphereModal {
 
   drawCo2Graph(world) {
     const hist = world.history;
+    const log = (p) => Math.log10(Math.max(p, 1e-12));
     drawChart(this.f['graph-co2'], {
       xMax: world.year,
       xLabel: formatYears(world.year),
       yMin: -7, yMax: 2,                          // log10 of bar: 0.1 microbar to 100 bar
       refs: [[Math.log10(Config.CO2_REF_PRESSURE), 'today'], [0, '1 bar'], [-6, '1 \u00b5bar']],
       marks: world.pulses,
-      series: [{ x: hist.year, y: hist.co2.map((p) => Math.log10(Math.max(p, 1e-12))), color: '#7fd18b', width: 2 }],
+      series: [
+        { x: hist.year, y: hist.ocean.map(log), color: '#5ab4c4', width: 1.25 },
+        { x: hist.year, y: hist.co2.map(log), color: '#7fd18b', width: 2 },
+      ],
     });
   }
 }

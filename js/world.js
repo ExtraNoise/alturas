@@ -54,8 +54,10 @@ class World {
     this.solarConstant = Config.SOLAR_CONSTANT; // W/m^2 reaching the planet
     this.greenhouse = { co2: 0, ch4: 0, total: 0 }; // forcing in W/m^2
     // The carbon cycle (see carbon.js). All amounts are in bar of CO2-equivalent; flows in bar per million years.
+    // The air's share is this.atmo.pCO2.
     this.carbon = {
-      mobile: this.atmo.pCO2,            // carbon in the air and ocean together
+      ocean: 0,                          // carbon dissolved in the sea
+      openSea: 0, exchange: 1,           // last tick: ice-free share of the sea, and how freely it traded with the air (0 = sealed)
       buriedCarbonate: 0,                // locked away by weathering so far
       buriedOrganic: 0,                  // buried by life so far
       outgassing: 0, weathering: 0, burial: 0, // flows during the last tick
@@ -65,9 +67,10 @@ class World {
     this.absorbedFlux = 0;               // W/m^2 of sunlight absorbed, averaged over the planet
     this.wetFlux = 0;                    // W/m^2 it would absorb with a full ocean and no ice: the runaway greenhouse check
     this.meanTemp = 0;                   // area-weighted global mean, degrees C
+    this.seaTemp = 0;                    // the deep sea's temperature, trailing meanTemp: sets how much CO2 the sea holds
     this.equatorTemp = 0;                // sea-level temperature at the equator
     this.poleTemp = 0;                   // sea-level temperature at the poles
-    this.history = { stride: 1, ticks: 0, year: [], mean: [], equator: [], pole: [], co2: [], albedo: [], ice: [],
+    this.history = { stride: 1, ticks: 0, year: [], mean: [], equator: [], pole: [], co2: [], ocean: [], albedo: [], ice: [],
       low: [], veil: [], windowLow: Infinity, windowVeil: 0 }; // for the atmosphere graphs. low and veil keep the extreme of each sampling interval so short spikes survive thinning
     this.oceanFraction = 0;              // 0..1, fraction of cells underwater
     this.seaLevel = -1;                  // cells with height <= seaLevel are water; -1 = no water yet
