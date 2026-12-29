@@ -1,8 +1,8 @@
 // Draws a World onto a <canvas>.
 //
-// Two steps. The whole planet is painted into an off-screen `layer` (the Biome view as dimetric tiles, see
-// tilt.js; the data views as a flat grid), only when the world or the view changes. A camera then copies
-// the layer to the visible canvas, so spinning, zooming and panning stay cheap.
+// Two steps. The whole planet is painted into an off-screen `layer` as dimetric tiles (tilt.js), only when
+// the world or the view changes. A camera then copies the layer to the visible canvas, so spinning, zooming
+// and panning stay cheap.
 
 class Renderer {
   constructor(canvas) {
@@ -15,12 +15,6 @@ class Renderer {
     this.tiles = new TiltView(() => { this.stale = true; this.onAssets(); });
     this.onAssets = () => {};          // main.js asks for a redraw when the spritesheet arrives
 
-    // The flat views write one pixel per cell into this, then stretch it.
-    this.buffer = makeCanvas(Config.WIDTH, Config.HEIGHT);
-    this.bufferCtx = this.buffer.getContext('2d');
-    this.image = this.bufferCtx.createImageData(Config.WIDTH, Config.HEIGHT);
-
-    this.flat = false;                 // is the layer currently the flat grid? (picking needs to know)
     this.stale = true;                 // does the layer need repainting?
 
     // Camera (view only; the simulation never sees it).
@@ -32,7 +26,7 @@ class Renderer {
   }
 
   // ---------- Camera ----------
-  get offsetX() { return this.spin * Config.CELL_SIZE; }
+  get offsetX() { return this.spin * Config.TILE_W / 2; } // one column
 
   clampPan() {
     this.panY = Math.min(0, Math.max(Config.VIEW_H / this.zoom - Config.VIEW_H, this.panY));
@@ -44,38 +38,34 @@ class Renderer {
   zoomAt(zoom, sx = Config.VIEW_W / 2, sy = Config.VIEW_H / 2) {
     const wx = sx / this.zoom - this.offsetX, wy = sy / this.zoom - this.panY;
     this.zoom = zoom;
-    this.spin = (sx / zoom - wx) / Config.CELL_SIZE;
+    this.spin = (sx / zoom - wx) / (Config.TILE_W / 2);
     this.panY = sy / zoom - wy;
     this.clampPan();
   }
 
   // Drag by a distance given in canvas pixels.
   pan(dx, dy) {
-    this.spin += dx / this.zoom / Config.CELL_SIZE;
+    this.spin += dx / this.zoom / (Config.TILE_W / 2);
     this.panY += dy / this.zoom;
     this.clampPan();
   }
 
   // The cell under canvas pixel (sx, sy) as { x, y }, or null for empty space.
   pick(sx, sy) {
-    const w = Config.VIEW_W, size = Config.CELL_SIZE;
-    const wx = (((sx / this.zoom - this.offsetX) % w) + w) % w, wy = sy / this.zoom - this.panY;
-    if (!this.flat) return this.tiles.pick(wx, wy);
-    const x = Math.floor(wx / size), y = Math.floor((wy - this.flatTop()) / size);
-    return y >= 0 && y < Config.HEIGHT ? { x, y } : null;
+    const w = Config.VIEW_W;
+    const wx = (((sx / this.zoom - this.offsetX) % w) + w) % w;
+    return this.tiles.pick(wx, sy / this.zoom - this.panY);
   }
-
-  flatTop() { return (Config.VIEW_H - Config.HEIGHT * Config.CELL_SIZE) / 2; }
 
   // ---------- Drawing ----------
   draw(world, view) {
     if (this.stale) {
-      this.flat = view !== 'biome';
-      if (this.flat) {
-        this.layerCtx.clearRect(0, 0, Config.VIEW_W, Config.VIEW_H);
-        this.paintFlat(world, view);
+      if (view === 'biome') this.tiles.update(this.layerCtx, world);
+      else {
+        this.tiles.paintData(this.layerCtx, (i, rgb) => dataColor(world, i, view, rgb));
         this.tiles.forget();
-      } else this.tiles.update(this.layerCtx, world);
+        if (view === 'wind') this.drawWind(world);
+      }
       this.stale = false;
     }
     this.present();
@@ -93,59 +83,18 @@ class Renderer {
     ctx.drawImage(this.layer, -w, 0);
   }
 
-  // The data views: a top-down grid, one flat square per cell.
-  paintFlat(world, view) {
-    const px = this.image.data;
-    const n = world.w * world.h;
-    const rgb = [0, 0, 0];
-
-    for (let i = 0; i < n; i++) {
-      if (view === 'temperature') {
-        const k = Palette.tempIndex(world.temp[i]);
-        rgb[0] = Palette.temperature[k];
-        rgb[1] = Palette.temperature[k + 1];
-        rgb[2] = Palette.temperature[k + 2];
-      } else if (view === 'wind') {                        // the Climate view: rain colors, arrows drawn on top
-        const k = Palette.rainIndex(Breeze.mmPerYear(world, i));
-        rgb[0] = Palette.rain[k]; rgb[1] = Palette.rain[k + 1]; rgb[2] = Palette.rain[k + 2];
-        if (isWater(world, i)) { rgb[0] *= 0.72; rgb[1] *= 0.72; rgb[2] *= 0.72; } // the sea is a shade darker, so the coastlines show
-      } else if (view === 'atmosphere') {
-        terrainColor(world, i, rgb);
-        rgb[0] *= 0.45; rgb[1] *= 0.45; rgb[2] *= 0.45;
-        const cover = world.breeze.cover[i];
-        const cloud = [224, 235, 248];
-        mix(rgb, cloud, 0.88 * cover);
-      } else {                                              // Elevation (bare terrain) and Life
-        terrainColor(world, i, rgb);
-        if (view === 'life') {
-          // Dim the terrain so life stands out.
-          rgb[0] *= 0.35; rgb[1] *= 0.35; rgb[2] *= 0.35;
-          if (world.life[i]) mix(rgb, LIFE_COLOR, 1);
-        }
-      }
-      const o = i * 4;
-      px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = 255;
-    }
-
-    this.bufferCtx.putImageData(this.image, 0, 0);
-    const ctx = this.layerCtx, top = this.flatTop(), size = Config.CELL_SIZE;
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.buffer, 0, top, world.w * size, world.h * size);
-    if (view === 'wind') this.drawWind(world, top);
-  }
-
   // Arrows for each cell's own wind (Gust): the belt wind of its latitude, slowed and bent by the terrain, so
   // arrows shrink and turn along mountain ranges. Colored by the cell's temperature. Drawn on a sparse grid. North-south winds are weak next to
   // east-west ones, so their share of the arrow is stretched to be visible.
-  drawWind(world, top) {
-    const ctx = this.layerCtx, cw = Config.VIEW_W, cell = Config.CELL_SIZE;
+  drawWind(world) {
+    const ctx = this.layerCtx, cw = Config.VIEW_W, cell = Config.TILE_H;
     ctx.save();
     ctx.lineWidth = 1.8;
     ctx.lineCap = 'round';
     for (let y = 1; y < world.h; y += 2) {
-      const cy = top + (y + 0.5) * cell;
-      for (let x = 1; x < world.w; x += 3) {
+      for (let x = 1; x < world.w; x += 4) {          // all odd columns, so each row of arrows is level
         const i = y * world.w + x;
+        const cy = Tilt.tileY(x, y) + Config.TILE_H / 2;
         const [u, v, speed] = windAt(world, i);
         if (speed < 0.12) continue;                     // calm air gets no arrow
         const temp = Palette.temperature, ti = Palette.tempIndex(world.temp[i]);
@@ -155,7 +104,7 @@ class Renderer {
         const len = cell * (0.4 + 2.8 * Math.min(1, speed)); // stronger wind, longer arrow
         const ex = dx / norm * len / 2, ey = dy / norm * len / 2;
         for (const off of [0, cw, -cw]) {                // arrows crossing the seam are drawn on both sides
-          const cx = (x + 0.5) * cell + off;
+          const cx = Tilt.tileX(x) + Config.TILE_W / 2 + off;
           if (cx < -len || cx > cw + len) continue;
           ctx.beginPath();
           ctx.moveTo(cx - ex, cy - ey);
@@ -180,6 +129,30 @@ function windAt(world, i) {
   const rows = Breeze.rows(world.h), y = (i / world.w) | 0;
   return [rows.u[y], rows.v[y], rows.speed[y]];
 }
+
+// The color of cell i in a data view (everything but Biome), written into rgb.
+function dataColor(world, i, view, rgb) {
+  if (view === 'temperature') {
+    const k = Palette.tempIndex(world.temp[i]);
+    rgb[0] = Palette.temperature[k]; rgb[1] = Palette.temperature[k + 1]; rgb[2] = Palette.temperature[k + 2];
+  } else if (view === 'wind') {                          // the Climate view: rain colors, arrows drawn on top
+    const k = Palette.rainIndex(Breeze.mmPerYear(world, i));
+    rgb[0] = Palette.rain[k]; rgb[1] = Palette.rain[k + 1]; rgb[2] = Palette.rain[k + 2];
+    if (isWater(world, i)) { rgb[0] *= 0.72; rgb[1] *= 0.72; rgb[2] *= 0.72; } // the sea is a shade darker, so the coastlines show
+  } else if (view === 'atmosphere') {
+    terrainColor(world, i, rgb);
+    rgb[0] *= 0.45; rgb[1] *= 0.45; rgb[2] *= 0.45;
+    mix(rgb, CLOUD_COLOR, 0.88 * world.breeze.cover[i]);
+  } else {                                               // Elevation (bare terrain) and Life
+    terrainColor(world, i, rgb);
+    if (view === 'life') {
+      rgb[0] *= 0.35; rgb[1] *= 0.35; rgb[2] *= 0.35;    // dim the terrain so life stands out
+      if (world.life[i]) mix(rgb, LIFE_COLOR, 1);
+    }
+  }
+}
+
+const CLOUD_COLOR = [224, 235, 248];
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');

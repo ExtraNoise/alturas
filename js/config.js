@@ -5,7 +5,6 @@ const Config = {
   WIDTH: 100,
   HEIGHT: 48,
   // ---------- Map drawing (Tilt). View only: the simulation never reads these ----------
-  CELL_SIZE: 16,                 // flat views: world pixels per cell, so 100 x 48 cells is 1600 x 768
   VIEW_W: 1600,                  // map canvas size; at 1x it shows the whole planet
   VIEW_H: 800,
   TILE_W: 32,                    // dimetric tile, 2:1 (arctan(0.5), about 26.565 degrees)
@@ -171,7 +170,7 @@ const Config = {
   // --- Life ---
   LIFE_MIN_OCEAN: 0.2,            // life can't start until oceans cover this much
   LIFE_EMERGE_CHANCE: 0.002,      // per tick, once conditions are right
-  LIFE_SPREAD_CHANCE: 0.08,       // per life cell per tick: try to colonize a neighbor
+  LIFE_SPREAD_CHANCE: 0.06,       // per life cell per tick: try to colonize one of the eight neighbors (0.06 with 8 keeps the pace 0.08 had with 4)
   LIFE_MIN_TEMP: -7,              // degrees C
   LIFE_MAX_TEMP: 60,
   LIFE_STRESS_SURVIVAL: 0.45,     // a life cell whose water is too hot or too cold survives each tick with this chance (it does not spread meanwhile). So a short deep freeze or heat spike thins life out instead of erasing it: after n bad ticks about 0.45^n remain. Water that is gone kills at once. 1 = immortal, 0 = the old all-or-nothing rule

@@ -352,7 +352,7 @@ els.map.addEventListener('pointermove', (e) => {
   const rect = els.map.getBoundingClientRect();
   const scale = els.map.width / rect.width;
   const dx = (e.clientX - lastDragX) * scale;
-  const dCells = dx / renderer.zoom / Config.CELL_SIZE;
+  const dCells = dx / renderer.zoom / (Config.TILE_W / 2);
   renderer.pan(dx, (e.clientY - lastDragY) * scale);
   const dt = (now - lastDragTime) / 1000;
   if (dt > 0) spinVelocity = 0.6 * spinVelocity + 0.4 * (dCells / dt); // smoothed flick speed

@@ -1,13 +1,10 @@
-// Tilt: the dimetric Biome view. Drawing only; the simulation still sees a plain rectangular grid.
+// Tilt: the dimetric map. Drawing only; the simulation still sees a plain rectangular grid.
 //
 // Layout. Every cell is one 2:1 diamond. Column x sits TILE_W / 2 further right than the last, odd columns
 // sit TILE_H / 2 lower, and rows are TILE_H apart, so each simulation row is a zigzag and the rows interlock
 // with no gaps. With an even WIDTH the zigzag meets itself cleanly at the east-west seam.
 //
-// Screen compass from a cell (x, y):  N/S = (x, y -+ 1)   E/W = (x +- 2, y)   (tiles touching at corners)
-// Edge-sharing neighbors:             even x: NE (x+1, y-1), SE (x+1, y)
-//                                     odd x:  NE (x+1, y),   SE (x+1, y+1)      (NW and SW mirror them)
-// Use Tilt.neighbor() for anything the player SEES (coast transitions, later units).
+// Which tiles count as neighbors is in grid.js.
 //
 // Spritesheet (Config.SPRITESHEET): one column per biome in Zones.TYPES order, frames TILE_W x SPRITE_H, the
 // diamond filling the bottom TILE_H rows. Extra rows are variants of the same biome, picked per cell. Empty
@@ -15,18 +12,6 @@
 // layers drawn in the same pass, so they overlap correctly.
 
 const Tilt = {
-  COMPASS: {   // [dx, dy for an even column, dy for an odd column]
-    N: [0, -1, -1], S: [0, 1, 1], E: [2, 0, 0], W: [-2, 0, 0],
-    NE: [1, -1, 0], SE: [1, 0, 1], SW: [-1, 0, 1], NW: [-1, -1, 0],
-  },
-
-  // The cell one step in screen direction `dir`, or null past the top or bottom. East-west wraps.
-  neighbor(x, y, dir) {
-    const [dx, even, odd] = Tilt.COMPASS[dir];
-    const ny = y + (x & 1 ? odd : even);
-    return ny < 0 || ny >= Config.HEIGHT ? null : { x: (x + dx + Config.WIDTH) % Config.WIDTH, y: ny };
-  },
-
   // Top-left corner of a cell's diamond in world pixels. Its center lines up with the flat views' column.
   tileX(x) { return x * Config.TILE_W / 2 + Config.TILE_W / 4 - Config.TILE_W / 2; },
   tileY(x, y) { return Tilt.top() + y * Config.TILE_H + (x & 1) * Config.TILE_H / 2; },
@@ -117,6 +102,30 @@ class TiltView {
     this.shown.set(look);
     ctx.clearRect(0, 0, Config.VIEW_W, Config.VIEW_H);
     this.paint(ctx, world);
+  }
+
+  // The data views: one flat diamond per cell, colored by `colorOf(i, rgb)`. Colors vary continuously, so
+  // the pixels are written directly instead of caching a tile for every color.
+  paintData(ctx, colorOf) {
+    const { WIDTH, HEIGHT, TILE_W, TILE_H, VIEW_W, VIEW_H } = Config;
+    if (!this.data) this.data = ctx.createImageData(VIEW_W, VIEW_H);
+    const px = this.data.data, rgb = [0, 0, 0];
+    px.fill(0);
+    for (let y = 0; y < HEIGHT; y++) {
+      for (let x = 0; x < WIDTH; x++) {
+        colorOf(y * WIDTH + x, rgb);
+        const left = Tilt.tileX(x), top = Tilt.tileY(x, y);
+        for (let r = 0; r < TILE_H; r++) {
+          const half = Tilt.halfWidth(r), from = left + TILE_W / 2 - half, to = from + half * 2;
+          for (let p = from; p < to; p++) {
+            const edge = r >= TILE_H / 2 && (p < from + 2 || p >= to - 2) ? 0.86 : 1; // the same faint edge as the biome tiles
+            const o = ((top + r) * VIEW_W + (p + VIEW_W) % VIEW_W) * 4;           // wraps across the seam
+            px[o] = rgb[0] * edge; px[o + 1] = rgb[1] * edge; px[o + 2] = rgb[2] * edge; px[o + 3] = 255;
+          }
+        }
+      }
+    }
+    ctx.putImageData(this.data, 0, 0);
   }
 
   // Paints the whole planet. Back to front: north to south, and within a row the even columns (which sit
