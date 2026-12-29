@@ -120,7 +120,8 @@ button.primary:hover { filter: brightness(1.1); }
   image-rendering: crisp-edges;
   image-rendering: pixelated;
   cursor: pointer;
-  touch-action: pan-y; /* horizontal drags spin the planet */
+  touch-action: none;  /* drags spin and pan the planet */
+  background: black;
   user-select: none;
 }
 #map.dragging { cursor: grabbing; }

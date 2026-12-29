@@ -2,9 +2,17 @@
 
 const Config = {
   // --- World size & display ---
-  WIDTH: 96,
+  WIDTH: 100,
   HEIGHT: 48,
-  CELL_SIZE: 10,                 // canvas pixels per cell (the CSS scales the canvas to fit the page)
+  // ---------- Map drawing (Tilt). View only: the simulation never reads these ----------
+  CELL_SIZE: 16,                 // flat views: world pixels per cell, so 100 x 48 cells is 1600 x 768
+  VIEW_W: 1600,                  // map canvas size; at 1x it shows the whole planet
+  VIEW_H: 800,
+  TILE_W: 32,                    // dimetric tile, 2:1 (arctan(0.5), about 26.565 degrees)
+  TILE_H: 16,
+  SPRITE_H: 32,                  // height of one sprite frame: the tile sits at its bottom, the rest is headroom for tall art
+  SPRITESHEET: null,             // e.g. 'assets/tiles.png' (see assets/tilt-template.png); null = placeholder colors
+  ZOOMS: [1, 2, 4],              // whole steps keep pixel art crisp
 
   SPIN_FRICTION: 3,              // how quickly a flicked planet slows down (higher = stops sooner)
 

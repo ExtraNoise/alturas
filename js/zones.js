@@ -5,8 +5,8 @@
 // from the past is the year the oceans first formed (world.oceanYear), which starts the weathering clock.
 // Nothing in the climate reads biomes yet; later steps can (land life feeding back into albedo, Lineage).
 //
-// Rudimentary on purpose. Each type carries a flat color for now. When sprites exist, add a `sprite` field to
-// TYPES and let the renderer prefer it; nothing else has to change.
+// Rudimentary on purpose. Each type carries a flat color. The Biome view (tilt.js) takes its art from a
+// spritesheet with one column per type, in TYPES order, and falls back to these colors.
 //
 // The rules, first match wins:
 //   1. Hotter than ZONE_MOLTEN_TEMP     -> molten (the young planet; mountains, cooled by altitude, crust over first)
