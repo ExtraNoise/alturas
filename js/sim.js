@@ -230,16 +230,10 @@ function lifeCanLive(world, i) {
   return isWater(world, i) && t > Config.LIFE_MIN_TEMP && t < Config.LIFE_MAX_TEMP;
 }
 
+// One of the eight cells that touch cell i on screen (grid.js). Past a pole, life stays where it is.
 function randomNeighbor(world, i) {
-  const { w, h } = world;
-  const x = i % w, y = (i / w) | 0;
-  const dir = Math.floor(world.rand() * 4);
-  let nx = x, ny = y;
-  if (dir === 0) nx = (x + 1) % w;               // east-west wraps around the planet
-  else if (dir === 1) nx = (x - 1 + w) % w;
-  else if (dir === 2) ny = Math.min(h - 1, y + 1); // north-south stops at the poles
-  else ny = Math.max(0, y - 1);
-  return ny * w + nx;
+  const j = Grid.neighbor(i, Grid.DIRS[Math.floor(world.rand() * 8)]);
+  return j < 0 ? i : j;
 }
 
 function updateLife(world) {

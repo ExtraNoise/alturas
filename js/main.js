@@ -10,7 +10,7 @@ const els = {
   newPlanetModal: $('new-planet-modal'), newPlanetForm: $('new-planet-form'), btnCloseNewPlanet: $('btn-close-new-planet'),
   map: $('map'), mapColumn: document.querySelector('.map-column'), legend: $('legend'), legendLo: $('legend-lo'), legendHi: $('legend-hi'),
   legendZones: $('legend-zones'),
-  hover: $('hover-info'), btnMagnifier: $('btn-magnifier'),
+  hover: $('hover-info'), btnMagnifier: $('btn-magnifier'), btnZoom: $('btn-zoom'),
   btnDisasters: $('btn-disasters'), disasterSubmenu: $('disaster-submenu'),
   btnVolcano: $('btn-volcano'), btnImpact: $('btn-impact'),
   statYear: $('stat-year'), statCore: $('stat-core'), statTemp: $('stat-temp'),
@@ -42,12 +42,14 @@ let speedIndex = 1; // default to 10 ticks/s
 let tickAccumulator = 0;
 let lastFrameTime = 0;
 let eventsShown = 0;
-let dirty = true; // redraw needed?
+let dirty = true;   // the world or view changed: repaint the map
+let moved = false;  // only the camera changed: just copy it to the screen again
 let dragging = false;
 let spinVelocity = 0; // cells per second, keeps the planet turning after a flick
 let magnifierActive = false;
 
 renderer = new Renderer(els.map);
+renderer.onAssets = () => { dirty = true; };
 
 // One control window per model system; the Atmosphere window is the first.
 const atmosphereModal = new AtmosphereModal({
@@ -89,7 +91,8 @@ function startNewPlanet() {
   eventsShown = 0;
   els.eventLog.innerHTML = '';
   tickAccumulator = 0;
-  renderer.spin = 0;
+  renderer.resetCamera();
+  updateZoomLabel();
   spinVelocity = 0;
   setRunning(false);
   setView('biome');
@@ -210,15 +213,18 @@ function frame(now) {
     renderer.spin += spinVelocity * dt;
     spinVelocity *= Math.exp(-dt * Config.SPIN_FRICTION);
     if (Math.abs(spinVelocity) < 0.2) spinVelocity = 0;
-    dirty = true;
+    moved = true;
   }
 
   if (dirty) {
+    renderer.stale = true;
     renderer.draw(world, view);
     updateStats();
     atmosphereModal.update();
-    dirty = false;
+  } else if (moved) {
+    renderer.present();
   }
+  dirty = moved = false;
 }
 requestAnimationFrame(frame);
 
@@ -269,10 +275,10 @@ function updateHover(e) {
   if (!world || !magnifierActive) return;
   const rect = els.map.getBoundingClientRect();
   if (e.clientX < rect.left || e.clientX >= rect.right || e.clientY < rect.top || e.clientY >= rect.bottom) return;
-  const sx = ((e.clientX - rect.left) / rect.width) * world.w;
-  const x = renderer.screenToWorldX(sx, world.w);
-  const y = Math.floor(((e.clientY - rect.top) / rect.height) * world.h);
-  if (y >= 0 && y < world.h) {
+  const [sx, sy] = canvasPoint(e, rect);
+  const cell = renderer.pick(sx, sy);
+  if (cell) {
+    const { x, y } = cell;
     els.hover.textContent = describeCell(x, y);
     els.hover.classList.remove('hidden');
     const columnRect = els.mapColumn.getBoundingClientRect();
@@ -280,7 +286,14 @@ function updateHover(e) {
     const top = e.clientY - columnRect.top + 16;
     els.hover.style.left = Math.min(left, columnRect.width - els.hover.offsetWidth - 8) + 'px';
     els.hover.style.top = Math.min(top, columnRect.height - els.hover.offsetHeight - 8) + 'px';
+  } else {
+    els.hover.classList.add('hidden');
   }
+}
+
+// A pointer position in canvas pixels.
+function canvasPoint(e, rect = els.map.getBoundingClientRect()) {
+  return [(e.clientX - rect.left) * els.map.width / rect.width, (e.clientY - rect.top) * els.map.height / rect.height];
 }
 els.map.addEventListener('pointermove', updateHover);
 els.map.addEventListener('mouseleave', () => {
@@ -288,13 +301,47 @@ els.map.addEventListener('mouseleave', () => {
   els.hover.classList.add('hidden');
 });
 
-// Click and drag to spin the planet east-west.
-let lastDragX = 0, lastDragTime = 0;
+// ---------- Zoom ----------
+function updateZoomLabel() {
+  els.btnZoom.textContent = renderer.zoom + '×';
+}
+
+// Moves `step` places along Config.ZOOMS, keeping canvas point (sx, sy) still.
+function zoomBy(step, sx, sy) {
+  if (!world) return;
+  const zooms = Config.ZOOMS;
+  const next = zooms[Math.max(0, Math.min(zooms.length - 1, zooms.indexOf(renderer.zoom) + step))];
+  if (next === renderer.zoom) return;
+  renderer.zoomAt(next, sx, sy);
+  updateZoomLabel();
+  els.hover.classList.add('hidden');
+  moved = true;
+}
+
+// Trackpads send many tiny wheel deltas, so add them up until they amount to one notch.
+let wheelSum = 0;
+els.map.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  wheelSum += e.deltaMode ? e.deltaY * 40 : e.deltaY;
+  if (Math.abs(wheelSum) < 50) return;
+  zoomBy(wheelSum < 0 ? 1 : -1, ...canvasPoint(e));
+  wheelSum = 0;
+}, { passive: false });
+
+// The button steps through the zoom levels and back to 1x.
+els.btnZoom.addEventListener('click', () => {
+  const last = renderer.zoom === Config.ZOOMS[Config.ZOOMS.length - 1];
+  zoomBy(last ? -Config.ZOOMS.length : 1);
+});
+
+// Click and drag to spin the planet east-west (and, zoomed in, to look north and south).
+let lastDragX = 0, lastDragY = 0, lastDragTime = 0;
 els.map.addEventListener('pointerdown', (e) => {
   if (!world || e.button !== 0) return;
   dragging = true;
   spinVelocity = 0;
   lastDragX = e.clientX;
+  lastDragY = e.clientY;
   lastDragTime = performance.now();
   els.map.setPointerCapture(e.pointerId);
   els.map.classList.add('dragging');
@@ -303,13 +350,16 @@ els.map.addEventListener('pointermove', (e) => {
   if (!dragging) return;
   const now = performance.now();
   const rect = els.map.getBoundingClientRect();
-  const dCells = ((e.clientX - lastDragX) / rect.width) * world.w;
-  renderer.spin += dCells;
+  const scale = els.map.width / rect.width;
+  const dx = (e.clientX - lastDragX) * scale;
+  const dCells = dx / renderer.zoom / (Config.TILE_W / 2);
+  renderer.pan(dx, (e.clientY - lastDragY) * scale);
   const dt = (now - lastDragTime) / 1000;
   if (dt > 0) spinVelocity = 0.6 * spinVelocity + 0.4 * (dCells / dt); // smoothed flick speed
   lastDragX = e.clientX;
+  lastDragY = e.clientY;
   lastDragTime = now;
-  dirty = true;
+  moved = true;
 });
 function endDrag() {
   if (!dragging) return;
@@ -329,4 +379,6 @@ document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   if (e.code === 'Space') { e.preventDefault(); setRunning(!running); }
   else if (e.key === '.') { stepWorld(world); dirty = true; }
+  else if (e.key === '+' || e.key === '=') zoomBy(1);
+  else if (e.key === '-') zoomBy(-1);
 });

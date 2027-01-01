@@ -18,7 +18,7 @@ const { Worker, isMainThread, parentPort, workerData } = require('worker_threads
 
 const ROOT = path.join(__dirname, '..');
 const BASELINE = path.join(__dirname, 'baseline.json');
-const UI_SCRIPTS = new Set(['render.js', 'modal.js', 'atmosphere-ui.js', 'main.js']); // need a browser
+const UI_SCRIPTS = new Set(['tilt.js', 'render.js', 'modal.js', 'atmosphere-ui.js', 'main.js']); // need a browser
 const CHECKPOINTS_GY = [0.5, 1, 1.5, 2, 3, 4, 4.5];
 
 // How far a number may move before it counts as drift.
