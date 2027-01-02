@@ -16,7 +16,8 @@ const ROOT = path.join(__dirname, '..');
 const SOURCE = path.join(ROOT, 'data', 'evolution_matrix.csv');
 const TARGET = path.join(ROOT, 'js', 'catalog.js');
 
-// ID prefixes that are plants (32x32 art, flora slots). Everything else is fauna (32x64 art, fauna slots).
+// ID prefixes that are plants (48x48 frames on spr_flora.png, flora slots). Everything else is fauna (32x64
+// frames on spr_fauna.png, fauna slots). COORD_X / COORD_Y are the frame's top left corner on its own sheet.
 const FLORA = new Set(['arpl', 'vasc', 'seed', 'gymn', 'conf', 'palm', 'angi', 'magn', 'monc', 'eudi', 'cact', 'astr', 'rosi']);
 const HABITATS = new Set(['sea', 'seadeep', 'seashal', 'coast', 'land']);
 

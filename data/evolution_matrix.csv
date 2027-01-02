@@ -3,10 +3,10 @@ Domains,domn_01,Eukaryote,Simple,-,euky,-,-,sea,-12,24,63,-,-,0.95,0.5,0,64
 Eukaryotes,euky_01,Algae,Simple,domn_01,arpl,-,-,sea,5,19,35,-,-,0.85,0.4,32,64
 ,euky_02,Mold,Simple,domn_01,(fung),-,domn,sea,4,21,38,-,-,0.9,0.65,64,64
 ,euky_03,Metazoa,Simple,domn_01,meta,-,domn,sea,-2,22,40,-,-,0.75,0.55,96,64
-Archaeplastids,arpl_01,Chara,Simple,euky_01,-,-,-,coast,0,19,34,450,-,0.65,0.2,0,992
-,arpl_02,Liverwort,Simple,arpl_01,-,-,-,land,-10,20,30,350,-,0.5,0.16,0,960
-,arpl_03,Moss,Simple,arpl_01,-,-,-,land,-5,17,40,650,-,0.6,0.22,32,992
-,arpl_04,Cooksonia,Simple,arpl_01,vasc,-,-,coast,3,25,48,650,-,0.42,0.12,32,960
+Archaeplastids,arpl_01,Chara,Simple,euky_01,-,-,-,coast,0,19,34,450,-,0.65,0.2,0,0
+,arpl_02,Liverwort,Simple,arpl_01,-,-,-,land,-10,20,30,350,-,0.5,0.16,48,0
+,arpl_03,Moss,Simple,arpl_01,-,-,-,land,-5,17,40,650,-,0.6,0.22,96,0
+,arpl_04,Cooksonia,Simple,arpl_01,vasc,-,-,coast,3,25,48,650,-,0.42,0.12,144,0
 Tracheophyta,vasc_01,Fern,Not Done,arpl_04,-,-,-,land,-11,20,38,700,-,0.4,0.09,,
 ,vasc_02,Horsetail,Not Done,arpl_04,-,-,-,land,-12,19,29,480,-,0.45,0.24,,
 ,vasc_03,Archaeopteris,Not Done,vasc_01,-,arpl,-,land,-8,11,30,650,-,0.55,0.08,,

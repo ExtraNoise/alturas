@@ -7,13 +7,18 @@ const Config = {
   // ---------- Map drawing (Tilt). View only: the simulation never reads these ----------
   VIEW_W: 1600,                  // map canvas size; at 1x it shows the whole planet
   VIEW_H: 800,
-  TILE_W: 32,                    // dimetric tile, 2:1 (arctan(0.5), about 26.565 degrees)
-  TILE_H: 16,
-  SPRITE_H: 32,                  // height of one sprite frame: the tile sits at its bottom, the rest is headroom for tall art
-  SPRITESHEET: 'assets/spr_florafauna.gif', // biomes and lifeforms; null = placeholder colors, no lifeform art
-  LIFE_REDRAW_MS: 100,           // when only lifeforms have moved, repaint the map at most this often (keeps fast speeds smooth)
-  SHEET_BIOME_Y: 32,             // top of the biome row on the sheet: one 32x32 frame per biome, in Zones.TYPES order
-  ZOOMS: [1, 2, 4],              // whole steps keep pixel art crisp
+  TILE_W: 48,                    // dimetric tile, 2:1 (arctan(0.5), about 26.565 degrees)
+  TILE_H: 24,
+  SPRITE_H: 48,                  // biome and flora frames are TILE_W x this: the tile sits at the bottom, the rest is headroom
+  FAUNA_W: 32,                   // fauna frames, bottom centre of the tile
+  FAUNA_H: 64,
+  SHEETS: {                      // art; null = placeholder colors (biomes) or nothing (lifeforms)
+    biome: 'assets/spr_biomes.png', // one row, one frame per biome in Zones.TYPES order
+    flora: 'assets/spr_flora.png',  // frames at the catalog's coordinates
+    fauna: 'assets/spr_fauna.png',
+  },
+  LIFE_REDRAW_MS: 100,           // repaint at most this often when only lifeforms moved, or in a data view (keeps fast speeds smooth)
+  ZOOMS: [1, 2, 4],              // zoom buttons: 1x fits the planet to the view (smoothed), 2x is art at 1:1, 4x at 2:1
 
   SPIN_FRICTION: 3,              // how quickly a flicked planet slows down (higher = stops sooner)
 

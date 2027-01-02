@@ -10,12 +10,14 @@ class Renderer {
     canvas.width = Config.VIEW_W;
     canvas.height = Config.VIEW_H;
     this.ctx = canvas.getContext('2d');
-    this.layer = makeCanvas(Config.VIEW_W, Config.VIEW_H);
+    this.layer = makeCanvas(Tilt.worldW(), Tilt.worldH()); // the whole planet, art at 1:1
     this.layerCtx = this.layer.getContext('2d');
     this.tiles = new TiltView(() => { this.stale = true; this.onAssets(); });
     this.onAssets = () => {};          // main.js asks for a redraw when the spritesheet arrives
 
     this.stale = true;                 // does the layer need repainting?
+    this.painted = null;               // which view the layer holds, and when a data view was last painted
+    this.paintedAt = 0;
 
     // Camera (view only; the simulation never sees it).
     // spin = how far the planet has been turned, in cells (positive = surface shifted right; it wraps).
@@ -28,68 +30,83 @@ class Renderer {
   // ---------- Camera ----------
   get offsetX() { return this.spin * Config.TILE_W / 2; } // one column
 
-  clampPan() {
-    this.panY = Math.min(0, Math.max(Config.VIEW_H / this.zoom - Config.VIEW_H, this.panY));
+  // Screen pixels per world pixel. 1x fits the whole planet (never enlarging past 1:1), 2x is 1:1, 4x is 2:1.
+  get scale() {
+    return this.zoom === 1 ? Math.min(1, Config.VIEW_W / Tilt.worldW(), Config.VIEW_H / Tilt.worldH()) : this.zoom / 2;
   }
 
-  resetCamera() { this.spin = 0; this.panY = 0; this.zoom = 1; }
+  clampPan() {
+    const room = Config.VIEW_H / this.scale - Tilt.worldH(); // negative when there is somewhere to pan to
+    this.panY = room >= 0 ? room / 2 : Math.min(0, Math.max(room, this.panY));
+  }
+
+  resetCamera() { this.spin = 0; this.panY = 0; this.zoom = 1; this.clampPan(); }
 
   // Changes zoom while keeping the world point under canvas pixel (sx, sy) where it is.
   zoomAt(zoom, sx = Config.VIEW_W / 2, sy = Config.VIEW_H / 2) {
-    const wx = sx / this.zoom - this.offsetX, wy = sy / this.zoom - this.panY;
+    const from = this.scale;
+    const wx = sx / from - this.offsetX, wy = sy / from - this.panY;
     this.zoom = zoom;
-    this.spin = (sx / zoom - wx) / (Config.TILE_W / 2);
-    this.panY = sy / zoom - wy;
+    const to = this.scale;
+    this.spin = (sx / to - wx) / (Config.TILE_W / 2);
+    this.panY = sy / to - wy;
     this.clampPan();
   }
 
   // Drag by a distance given in canvas pixels.
   pan(dx, dy) {
-    this.spin += dx / this.zoom / (Config.TILE_W / 2);
-    this.panY += dy / this.zoom;
+    this.spin += dx / this.scale / (Config.TILE_W / 2);
+    this.panY += dy / this.scale;
     this.clampPan();
   }
 
   // The cell under canvas pixel (sx, sy) as { x, y }, or null for empty space.
   pick(sx, sy) {
-    const w = Config.VIEW_W;
-    const wx = (((sx / this.zoom - this.offsetX) % w) + w) % w;
-    return this.tiles.pick(wx, sy / this.zoom - this.panY);
+    const w = Tilt.worldW();
+    const wx = (((sx / this.scale - this.offsetX) % w) + w) % w;
+    return this.tiles.pick(wx, sy / this.scale - this.panY);
   }
 
   // ---------- Drawing ----------
   draw(world, view) {
     if (this.stale) {
-      if (view === 'biome') this.tiles.update(this.layerCtx, world);
-      else {
+      if (view === 'biome') {
+        this.tiles.update(this.layerCtx, world);
+        this.painted = view;
+        this.stale = this.tiles.waiting;
+      } else if (view !== this.painted || performance.now() - this.paintedAt >= Config.LIFE_REDRAW_MS) {
+        // A data view repaints every pixel, so a running planet only gets a few a second.
         this.tiles.paintData(this.layerCtx, (i, rgb) => dataColor(world, i, view, rgb));
         this.tiles.forget();
         if (view === 'wind') this.drawWind(world);
+        this.painted = view;
+        this.paintedAt = performance.now();
+        this.stale = false;
       }
-      this.stale = view === 'biome' && this.tiles.waiting;
     }
     this.present();
   }
 
-  // Copies the layer to the screen twice, side by side, so what scrolls off one edge reappears on the other.
+  // Copies the layer to the screen side by side, so what scrolls off one edge reappears on the other.
+  // Shrunk art is smoothed (dropping pixels would chew it up); 1:1 and larger stays crisp.
   present() {
-    const ctx = this.ctx, w = Config.VIEW_W, z = this.zoom;
+    const ctx = this.ctx, w = Tilt.worldW(), z = this.scale;
     const shift = ((this.offsetX % w) + w) % w;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, w, Config.VIEW_H);
-    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, Config.VIEW_W, Config.VIEW_H);
+    ctx.imageSmoothingEnabled = z < 1;
+    ctx.imageSmoothingQuality = 'high';
     ctx.setTransform(z, 0, 0, z, Math.round(shift * z), Math.round(this.panY * z)); // whole screen pixels only
-    ctx.drawImage(this.layer, 0, 0);
-    ctx.drawImage(this.layer, -w, 0);
+    for (let x = -w; x * z + shift * z < Config.VIEW_W; x += w) ctx.drawImage(this.layer, x, 0);
   }
 
   // Arrows for each cell's own wind (Gust): the belt wind of its latitude, slowed and bent by the terrain, so
   // arrows shrink and turn along mountain ranges. Colored by the cell's temperature. Drawn on a sparse grid. North-south winds are weak next to
   // east-west ones, so their share of the arrow is stretched to be visible.
   drawWind(world) {
-    const ctx = this.layerCtx, cw = Config.VIEW_W, cell = Config.TILE_H;
+    const ctx = this.layerCtx, cw = Tilt.worldW(), cell = Config.TILE_H;
     ctx.save();
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 2.7;
     ctx.lineCap = 'round';
     for (let y = 1; y < world.h; y += 2) {
       for (let x = 1; x < world.w; x += 4) {          // all odd columns, so each row of arrows is level
