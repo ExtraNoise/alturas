@@ -66,7 +66,7 @@ class Renderer {
         this.tiles.forget();
         if (view === 'wind') this.drawWind(world);
       }
-      this.stale = false;
+      this.stale = view === 'biome' && this.tiles.waiting;
     }
     this.present();
   }

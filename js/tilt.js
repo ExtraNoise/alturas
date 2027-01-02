@@ -46,6 +46,8 @@ class TiltView {
     this.shown = new Int16Array(this.look.length);            // ...and what the layer shows now (-1 = nothing)
     this.lifeLook = new Int32Array(this.look.length);         // the same pair for the lifeforms on top
     this.lifeShown = new Int32Array(this.look.length);
+    this.paintedAt = 0;       // when the map was last repainted
+    this.waiting = false;     // is a lifeform repaint being held back?
     this.forget();
     if (Config.SPRITESHEET) {
       const img = new Image();
@@ -95,16 +97,22 @@ class TiltView {
   // change nothing you can see, and comparing is far cheaper than drawing 4800 tiles.
   update(ctx, world) {
     const look = this.look;
-    let changed = false;
+    let ground = false, life = false;
     for (let i = 0; i < look.length; i++) {
       const biome = Zones.biome(world, i);
       let lit = Zones.shade(world, i);                        // light from the upper left (land only)
       if (biome === Zones.MOLTEN) lit = Math.max(0.82, lit);  // lava stays bright on the shaded side
       look[i] = biome * 64 + Math.round(lit / SHADE_STEP);
       this.lifeLook[i] = world.bio.topFlora[i] * 65536 + world.bio.topFauna[i];
-      if (look[i] !== this.shown[i] || this.lifeLook[i] !== this.lifeShown[i]) changed = true;
+      if (look[i] !== this.shown[i]) ground = true;
+      if (this.lifeLook[i] !== this.lifeShown[i]) life = true;
     }
-    if (!changed) return;
+    // Lifeforms change nearly every tick, and repainting that often costs frames. Let them wait a moment;
+    // `waiting` asks the renderer to come back.
+    const now = performance.now();
+    this.waiting = !ground && life && now - this.paintedAt < Config.LIFE_REDRAW_MS;
+    if (this.waiting || (!ground && !life)) return;
+    this.paintedAt = now;
     this.shown.set(look);
     this.lifeShown.set(this.lifeLook);
     ctx.clearRect(0, 0, Config.VIEW_W, Config.VIEW_H);
@@ -168,10 +176,21 @@ class TiltView {
   paintLifeform(ctx, index, px, py) {
     if (!index) return;
     const { TILE_W: w, TILE_H, VIEW_W } = Config;
-    const s = Life.species[index], fh = Tilt.frameHeight(s), top = py + TILE_H - fh;
-    ctx.drawImage(this.sheet, s.x, s.y, w, fh, px, top, w, fh);
-    if (px < 0) ctx.drawImage(this.sheet, s.x, s.y, w, fh, px + VIEW_W, top, w, fh);
-    if (px + w > VIEW_W) ctx.drawImage(this.sheet, s.x, s.y, w, fh, px - VIEW_W, top, w, fh);
+    const img = this.sprite(index), top = py + TILE_H - img.height;
+    ctx.drawImage(img, px, top);
+    if (px < 0) ctx.drawImage(img, px + VIEW_W, top);
+    if (px + w > VIEW_W) ctx.drawImage(img, px - VIEW_W, top);
+  }
+
+  // A species' frame cut from the sheet once: copying a small canvas is much cheaper than reaching into the sheet.
+  sprite(index) {
+    let c = this.cache.get(index);
+    if (c) return c;
+    const s = Life.species[index], w = Config.TILE_W, h = Tilt.frameHeight(s);
+    c = makeCanvas(w, h);
+    c.getContext('2d').drawImage(this.sheet, s.x, s.y, w, h, 0, 0, w, h);
+    this.cache.set(index, c);
+    return c;
   }
 
   paintGlow(ctx, molten) {

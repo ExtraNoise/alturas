@@ -11,6 +11,7 @@ const Config = {
   TILE_H: 16,
   SPRITE_H: 32,                  // height of one sprite frame: the tile sits at its bottom, the rest is headroom for tall art
   SPRITESHEET: 'assets/spr_florafauna.gif', // biomes and lifeforms; null = placeholder colors, no lifeform art
+  LIFE_REDRAW_MS: 100,           // when only lifeforms have moved, repaint the map at most this often (keeps fast speeds smooth)
   SHEET_BIOME_Y: 32,             // top of the biome row on the sheet: one 32x32 frame per biome, in Zones.TYPES order
   ZOOMS: [1, 2, 4],              // whole steps keep pixel art crisp
 

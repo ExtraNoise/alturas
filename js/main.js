@@ -234,6 +234,8 @@ function frame(now) {
     renderer.draw(world, view);
     updateStats();
     atmosphereModal.update();
+  } else if (renderer.stale) {
+    renderer.draw(world, view); // a lifeform repaint that was held back
   } else if (moved) {
     renderer.present();
   }
