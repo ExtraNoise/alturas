@@ -198,8 +198,11 @@ function describeLife(x, y) {
   return [...fauna, ...flora].map((s) => {
     const row = Object.assign(document.createElement('div'), { className: 'hover-life' });
     const icon = document.createElement('i');
-    if (Config.SPRITESHEET) { // the bottom 32x32 of the frame
-      icon.style.background = `url("${Config.SPRITESHEET}") ${-s.x}px ${-(s.y + Tilt.frameHeight(s) - Config.SPRITE_H)}px`;
+    const src = Config.SHEETS[s.kind], [w, h] = Tilt.frame(s);
+    if (src) { // the bottom 32 rows of the frame
+      icon.style.background = `url("${src}") ${-s.x}px ${-(s.y + h - 32)}px`;
+      icon.style.width = `${w}px`;
+      icon.style.margin = `0 ${(Config.TILE_W - w) / 2}px`; // names line up
     }
     row.append(icon, s.name);
     return row;
@@ -368,7 +371,7 @@ els.map.addEventListener('pointermove', (e) => {
   const rect = els.map.getBoundingClientRect();
   const scale = els.map.width / rect.width;
   const dx = (e.clientX - lastDragX) * scale;
-  const dCells = dx / renderer.zoom / (Config.TILE_W / 2);
+  const dCells = dx / renderer.scale / (Config.TILE_W / 2);
   renderer.pan(dx, (e.clientY - lastDragY) * scale);
   const dt = (now - lastDragTime) / 1000;
   if (dt > 0) spinVelocity = 0.6 * spinVelocity + 0.4 * (dCells / dt); // smoothed flick speed
