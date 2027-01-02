@@ -137,7 +137,7 @@ function updateCarbon(world) {
 
   const ctx = {
     area: Carbon.weatheringArea(world.oceanFraction) * (1 - world.iceFraction) * world.breeze.weatherFactor, // Downpour: rain distribution
-    lifeShare: oceanCells > 0 ? clamp(world.lifeCount / oceanCells, 0, 1) : 0,
+    lifeShare: oceanCells > 0 ? clamp(world.seaLifeCount / oceanCells, 0, 1) : 0,
     solarConstant: Config.SOLAR_CONSTANT * Atmosphere.luminosity(world.year),
     albedo: world.planetaryAlbedo, // from the last climate solve; the ice-albedo feedback is not part of this solve
     ch4Forcing: Atmosphere.forcingCH4(world.atmo.pCH4),

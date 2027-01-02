@@ -230,6 +230,8 @@ button.primary:hover { filter: brightness(1.1); }
   pointer-events: none;
   box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
 }
+.hover-life { display: flex; align-items: center; gap: 6px; height: 26px; }
+.hover-life i { flex: none; width: 32px; height: 32px; image-rendering: pixelated; }
 
 .panel {
   width: 100%;

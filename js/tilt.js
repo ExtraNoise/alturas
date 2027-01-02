@@ -6,10 +6,10 @@
 //
 // Which tiles count as neighbors is in grid.js.
 //
-// Spritesheet (Config.SPRITESHEET): one column per biome in Zones.TYPES order, frames TILE_W x SPRITE_H, the
-// diamond filling the bottom TILE_H rows. Extra rows are variants of the same biome, picked per cell. Empty
-// frames are not detected, so give every column the same number of rows. Flora and fauna will be further
-// layers drawn in the same pass, so they overlap correctly.
+// Spritesheet (Config.SPRITESHEET): biomes are a row of 32x32 frames at SHEET_BIOME_Y, one per Zones.TYPES
+// entry, the diamond filling the bottom TILE_H rows. Lifeforms sit wherever the catalog says (flora 32x32,
+// fauna 32x64), bottom-aligned with the tile. Each tile draws biome, then flora, then fauna, in one back to
+// front pass, so tall art overlaps what is behind it.
 
 const Tilt = {
   // Top-left corner of a cell's diamond in world pixels. Its center lines up with the flat views' column.
@@ -22,6 +22,9 @@ const Tilt = {
   // Half the width of the diamond on pixel row r (0..TILE_H-1). Rows are 2, 6, 10 ... 30, 30 ... 6, 2 pixels
   // wide, which tiles exactly: no gaps and no overlaps.
   halfWidth(r) { return 2 * Math.min(r, Config.TILE_H - 1 - r) + 1; },
+
+  // Height of a species' frame on the sheet: flora 32x32, fauna 32x64.
+  frameHeight(s) { return s.kind === 'flora' ? Config.SPRITE_H : Config.SPRITE_H * 2; },
 
   // Is pixel (px, py), measured from a diamond's top-left corner, inside it?
   inside(px, py) {
@@ -36,11 +39,13 @@ const SHADE_STEP = 0.05;
 
 class TiltView {
   constructor(onLoad) {
-    this.cache = new Map();   // "biome,variant,shade" -> canvas
+    this.cache = new Map();   // "biome,shade" -> canvas
     this.sheet = null;        // the loaded spritesheet, if any
     this.glow = null;         // molten glow layer, made on first use
     this.look = new Int16Array(Config.WIDTH * Config.HEIGHT); // what each cell should show: biome and light level
     this.shown = new Int16Array(this.look.length);            // ...and what the layer shows now (-1 = nothing)
+    this.lifeLook = new Int32Array(this.look.length);         // the same pair for the lifeforms on top
+    this.lifeShown = new Int32Array(this.look.length);
     this.forget();
     if (Config.SPRITESHEET) {
       const img = new Image();
@@ -51,8 +56,8 @@ class TiltView {
   }
 
   // One frame of one biome at one light level.
-  tile(biome, variant, level) {
-    const key = biome + ',' + variant + ',' + level;
+  tile(biome, level) {
+    const key = biome + ',' + level;
     let c = this.cache.get(key);
     if (c) return c;
     const { TILE_W: w, TILE_H: h, SPRITE_H: sh } = Config;
@@ -60,7 +65,7 @@ class TiltView {
     const ctx = c.getContext('2d');
     const lit = level * SHADE_STEP;
     if (this.sheet) {
-      ctx.drawImage(this.sheet, biome * w, variant * sh, w, sh, 0, 0, w, sh);
+      ctx.drawImage(this.sheet, biome * w, Config.SHEET_BIOME_Y, w, sh, 0, 0, w, sh);
       if (lit !== 1) {  // tint only the art's own pixels (works for images loaded from file://, unlike reading them)
         ctx.globalCompositeOperation = 'source-atop';
         ctx.fillStyle = lit < 1 ? `rgba(0,0,0,${1 - lit})` : `rgba(255,255,255,${(lit - 1) * 0.45})`;
@@ -96,10 +101,12 @@ class TiltView {
       let lit = Zones.shade(world, i);                        // light from the upper left (land only)
       if (biome === Zones.MOLTEN) lit = Math.max(0.82, lit);  // lava stays bright on the shaded side
       look[i] = biome * 64 + Math.round(lit / SHADE_STEP);
-      if (look[i] !== this.shown[i]) changed = true;
+      this.lifeLook[i] = world.bio.topFlora[i] * 65536 + world.bio.topFauna[i];
+      if (look[i] !== this.shown[i] || this.lifeLook[i] !== this.lifeShown[i]) changed = true;
     }
     if (!changed) return;
     this.shown.set(look);
+    this.lifeShown.set(this.lifeLook);
     ctx.clearRect(0, 0, Config.VIEW_W, Config.VIEW_H);
     this.paint(ctx, world);
   }
@@ -133,7 +140,6 @@ class TiltView {
   paint(ctx, world) {
     const { TILE_W, TILE_H, SPRITE_H, VIEW_W } = Config;
     const lift = SPRITE_H - TILE_H;
-    const variants = this.sheet ? Math.max(1, Math.floor(this.sheet.height / SPRITE_H)) : 1;
     const molten = [];
     ctx.imageSmoothingEnabled = false;
 
@@ -142,17 +148,30 @@ class TiltView {
         for (let x = odd; x < world.w; x += 2) {
           const i = y * world.w + x;
           const biome = this.look[i] >> 6;
-          const variant = variants > 1 ? ((x * 73 + y * 151) >>> 2) % variants : 0; // fixed per cell, no rand()
-          const img = this.tile(biome, variant, this.look[i] & 63);
+          const img = this.tile(biome, this.look[i] & 63);
           const px = Tilt.tileX(x), py = Tilt.tileY(x, y);
           ctx.drawImage(img, px, py - lift);
           if (px < 0) ctx.drawImage(img, px + VIEW_W, py - lift);                // the seam: the other half
           if (px + TILE_W > VIEW_W) ctx.drawImage(img, px - VIEW_W, py - lift);
           if (biome === Zones.MOLTEN) molten.push(px, py);
+          if (this.sheet) {
+            this.paintLifeform(ctx, world.bio.topFlora[i], px, py);
+            this.paintLifeform(ctx, world.bio.topFauna[i], px, py);
+          }
         }
       }
     }
     if (molten.length) this.paintGlow(ctx, molten);
+  }
+
+  // One lifeform standing on the tile whose diamond starts at (px, py).
+  paintLifeform(ctx, index, px, py) {
+    if (!index) return;
+    const { TILE_W: w, TILE_H, VIEW_W } = Config;
+    const s = Life.species[index], fh = Tilt.frameHeight(s), top = py + TILE_H - fh;
+    ctx.drawImage(this.sheet, s.x, s.y, w, fh, px, top, w, fh);
+    if (px < 0) ctx.drawImage(this.sheet, s.x, s.y, w, fh, px + VIEW_W, top, w, fh);
+    if (px + w > VIEW_W) ctx.drawImage(this.sheet, s.x, s.y, w, fh, px - VIEW_W, top, w, fh);
   }
 
   paintGlow(ctx, molten) {
