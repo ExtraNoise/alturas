@@ -10,7 +10,9 @@ const Config = {
   TILE_W: 32,                    // dimetric tile, 2:1 (arctan(0.5), about 26.565 degrees)
   TILE_H: 16,
   SPRITE_H: 32,                  // height of one sprite frame: the tile sits at its bottom, the rest is headroom for tall art
-  SPRITESHEET: null,             // e.g. 'assets/tiles.png' (see assets/tilt-template.png); null = placeholder colors
+  SPRITESHEET: 'assets/spr_florafauna.gif', // biomes and lifeforms; null = placeholder colors, no lifeform art
+  LIFE_REDRAW_MS: 100,           // when only lifeforms have moved, repaint the map at most this often (keeps fast speeds smooth)
+  SHEET_BIOME_Y: 32,             // top of the biome row on the sheet: one 32x32 frame per biome, in Zones.TYPES order
   ZOOMS: [1, 2, 4],              // whole steps keep pixel art crisp
 
   SPIN_FRICTION: 3,              // how quickly a flicked planet slows down (higher = stops sooner)
@@ -86,7 +88,7 @@ const Config = {
   OCEAN_SEAL_OPEN: 0.1,           // ice-free share of the sea below which air-sea exchange chokes off (0 open = sealed)
   CO2_THICK_PRESSURE: 0.2,        // bar of CO2 above which the extra thick-sky greenhouse starts (a settled default planet stays far below)
   CO2_THICK_FORCING: 7,           // W/m^2 for each e-fold above that, on top of the usual law. Sets how long a snowball lasts
-  LIFE_BURIAL: 0.2,               // share of volcanic output that a fully colonised ocean buries as organic carbon
+  LIFE_BURIAL: 0.16,              // share of volcanic output that a fully colonised ocean buries as organic carbon (was 0.2; lowered with Lineage, whose life covers more sea, so the climate stays put)
   LIFE_BURIAL_HALF_PRESSURE: 0.0001, // bar of CO2 at which life's burial runs at half speed (thin air starves it)
 
   // --- Pulses (Pulse; see pulse.js) ---
@@ -167,13 +169,16 @@ const Config = {
   MAX_OCEAN_FRACTION: 0.7,        // fraction of cells that end up underwater
   OCEAN_RATE: 0.002,              // max change in ocean fraction per tick
 
-  // --- Life ---
+  // --- Life (Lineage; see life.js). Each species' own numbers come from the Evolution Matrix (catalog.js) ---
   LIFE_MIN_OCEAN: 0.2,            // life can't start until oceans cover this much
-  LIFE_EMERGE_CHANCE: 0.002,      // per tick, once conditions are right
-  LIFE_SPREAD_CHANCE: 0.06,       // per life cell per tick: try to colonize one of the eight neighbors (0.06 with 8 keeps the pace 0.08 had with 4)
-  LIFE_MIN_TEMP: -7,              // degrees C
-  LIFE_MAX_TEMP: 60,
-  LIFE_STRESS_SURVIVAL: 0.45,     // a life cell whose water is too hot or too cold survives each tick with this chance (it does not spread meanwhile). So a short deep freeze or heat spike thins life out instead of erasing it: after n bad ticks about 0.45^n remain. Water that is gone kills at once. 1 = immortal, 0 = the old all-or-nothing rule
+  LIFE_EMERGE_CHANCE: 0.002,      // per tick, once conditions are right: the root of the tree appears
+  LIFE_EVOLVE_CHANCE: 0.01,       // per tick, for each species whose parent is alive: it evolves (0.01 = about 10 million years)
+  LIFE_SPREAD_SCALE: 1,           // multiplies every species' SPREAD_CHANCE (the game's speed knob for life)
+  LIFE_DRIFT_CHANCE: 0.02,        // share of spreads carried far off by wind and water, to a random tile (0 = neighbors only)
+  LIFE_EDGE_SPREAD: 0.25,         // share of SPREAD_CHANCE left at TEMP_MIN and TEMP_MAX (1 at TEMP_OPT, bell curve between)
+  LIFE_FLORA_SLOTS: 3,            // species of plant a tile can hold
+  LIFE_FAUNA_SLOTS: 6,            // species of animal a tile can hold
+  LIFE_NEWS_TILES: 20,            // a species this widespread makes the event log if it dies out or returns
 
   // --- History graph ---
   HISTORY_MAX_POINTS: 1200,       // when exceeded, the graph keeps every other point

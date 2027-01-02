@@ -17,9 +17,8 @@ class World {
     // Natural volcanoes and meteors (see pulse.js) draw from a stream of their own, so they never
     // shift the terrain or the life above.
     this.pulseRand = mulberry32(hashString(seedText + '|pulse'));
-    // Life under stress (too hot or too cold) rolls on a stream of its own too, with one draw per cell
-    // per tick, so the main stream (terrain, life spreading) is never shifted by who is struggling.
-    this.stressRand = mulberry32(hashString(seedText + '|stress'));
+    // And so does life (life.js).
+    this.lifeRand = mulberry32(hashString(seedText + '|life'));
 
     // --- Per-cell layers ---
     this.height = new Uint8Array(n);     // 0..255, static for now (tectonics/erosion would change it)
@@ -29,8 +28,8 @@ class World {
     this.nextBandAlbedo = new Float64Array(this.h); // scratch for the ice solve
     this.rowTemp = new Float64Array(this.h);        // scratch: sum of cell temperatures in each row
     this.rowIce = new Float64Array(this.h);         // scratch: icy cells in each row
-    this.life = new Uint8Array(n);       // 0 or 1 for now; could become a density or species id
-    this.lifeNext = new Uint8Array(n);   // scratch buffer for the life update
+    this.life = new Uint8Array(n);       // 1 where anything lives; who is in bio.slots
+    this.bio = Life.initialState(n);     // lifeforms per tile (life.js)
     this.ice = new Uint8Array(n);        // 1 where a cell is frozen over (sea ice on water, snow on land); the one climate layer that persists between ticks
     this.iceStart = new Uint8Array(n);   // scratch: last tick's ice, the reference for the freeze/thaw hysteresis
     this.cumHist = new Uint32Array(256); // cumulative count of cells at or below each height
@@ -77,8 +76,8 @@ class World {
     this.oceansFormed = false;
     this.oceanYear = -1;                 // year the oceans first formed (-1 = never): starts the weathering clock that turns bare rock to sand or plain (Zones)
     this.oceanSea = -1;                  // the highest sea level the oceans have reached, kept after they boil away so Zones can still tell high ground from low
-    this.lifeEmerged = false;
-    this.lifeCount = 0;
+    this.lifeCount = 0;                  // tiles with any life
+    this.seaLifeCount = 0;               // ...of which are water
 
     this.events = [];                    // { year, text } milestones for the UI log
 

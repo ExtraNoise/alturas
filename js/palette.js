@@ -54,6 +54,8 @@ const SHALLOW_WATER = [60, 130, 200];
 const DEEP_WATER = [8, 24, 90];
 const ICE_COLOR = [236, 244, 250];
 const LIFE_COLOR = [90, 230, 110];
+// Life view: one color per branch of the tree (others get LIFE_COLOR).
+const BRANCH_COLORS = { domn: [90, 215, 235], euky: [150, 235, 120], arpl: [40, 170, 70], meta: [240, 130, 150] };
 
 // Precomputed lookup tables so drawing is just array reads.
 const Palette = {

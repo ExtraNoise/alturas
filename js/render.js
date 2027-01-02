@@ -66,7 +66,7 @@ class Renderer {
         this.tiles.forget();
         if (view === 'wind') this.drawWind(world);
       }
-      this.stale = false;
+      this.stale = view === 'biome' && this.tiles.waiting;
     }
     this.present();
   }
@@ -147,7 +147,8 @@ function dataColor(world, i, view, rgb) {
     terrainColor(world, i, rgb);
     if (view === 'life') {
       rgb[0] *= 0.35; rgb[1] *= 0.35; rgb[2] *= 0.35;    // dim the terrain so life stands out
-      if (world.life[i]) mix(rgb, LIFE_COLOR, 1);
+      const top = world.bio.topFlora[i] || world.bio.topFauna[i]; // plants first, then the most advanced animal
+      if (top) mix(rgb, BRANCH_COLORS[Life.species[top].branch] || LIFE_COLOR, 1);
     }
   }
 }

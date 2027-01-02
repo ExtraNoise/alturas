@@ -168,7 +168,7 @@ function updateStats() {
   els.statCore.textContent = Math.round(world.coreHeat * 100) + '%';
   els.statTemp.textContent = world.meanTemp.toFixed(0) + '°C';
   els.statOcean.textContent = Math.round(world.oceanFraction * 100) + '%';
-  els.statLife.textContent = world.lifeCount > 0 ? world.lifeCount + ' cells' : 'none';
+  els.statLife.textContent = world.lifeCount > 0 ? `${world.lifeCount} cells · ${world.bio.kinds} kinds` : 'none';
   els.statSeed.textContent = world.seedText;
   if (document.activeElement !== els.naturalDisasters) els.naturalDisasters.checked = world.naturalPulses;
 
@@ -186,11 +186,24 @@ function describeCell(x, y) {
   const i = y * world.w + x;
   const iced = world.ice[i] === 1;
   const terrain = isWater(world, i) ? (iced ? 'sea ice' : 'water') : (iced ? 'land ice' : 'land');
-  const life = world.life[i] ? ' · life' : '';
   const rain = world.seaLevel >= 0 ? ` · rain ${Math.round(Breeze.mmPerYear(world, i) / 10) * 10} mm/yr` : '';
   const wind = view === 'wind' ? ` · ${Breeze.beltName(world, y)}` : '';
   const biome = view === 'biome' ? ` · ${Zones.TYPES[Zones.biome(world, i)].name.toLowerCase()}` : '';
-  return `(${x}, ${y}) · height ${world.height[i]} · ${world.temp[i].toFixed(0)}°C · ${terrain}${life}${rain}${wind}${biome}`;
+  return `(${x}, ${y}) · height ${world.height[i]} · ${world.temp[i].toFixed(0)}°C · ${terrain}${rain}${wind}${biome}`;
+}
+
+// The hover box's list of who lives in a cell: sprite and name, most advanced (the one on the map) first.
+function describeLife(x, y) {
+  const { flora, fauna } = Life.residents(world, y * world.w + x);
+  return [...fauna, ...flora].map((s) => {
+    const row = Object.assign(document.createElement('div'), { className: 'hover-life' });
+    const icon = document.createElement('i');
+    if (Config.SPRITESHEET) { // the bottom 32x32 of the frame
+      icon.style.background = `url("${Config.SPRITESHEET}") ${-s.x}px ${-(s.y + Tilt.frameHeight(s) - Config.SPRITE_H)}px`;
+    }
+    row.append(icon, s.name);
+    return row;
+  });
 }
 
 // ---------- Game loop ----------
@@ -221,6 +234,8 @@ function frame(now) {
     renderer.draw(world, view);
     updateStats();
     atmosphereModal.update();
+  } else if (renderer.stale) {
+    renderer.draw(world, view); // a lifeform repaint that was held back
   } else if (moved) {
     renderer.present();
   }
@@ -280,6 +295,7 @@ function updateHover(e) {
   if (cell) {
     const { x, y } = cell;
     els.hover.textContent = describeCell(x, y);
+    els.hover.append(...describeLife(x, y));
     els.hover.classList.remove('hidden');
     const columnRect = els.mapColumn.getBoundingClientRect();
     const left = e.clientX - columnRect.left + 16;

@@ -16,7 +16,7 @@ function stepWorld(world) {
   updateIceEvents(world);
   updateOceans(world);
   updateBreeze(world);    // wind, rain and cloud maps; next tick's carbon cycle and albedo read them
-  updateLife(world);
+  Life.step(world);
   recordHistory(world);
 }
 
@@ -221,70 +221,7 @@ function seaLevelFor(fraction, cumHist, cellCount) {
 }
 
 // ---------- Life ----------
+// The lifeforms themselves live in life.js.
 function isWater(world, i) {
   return world.seaLevel >= 0 && world.height[i] <= world.seaLevel;
-}
-
-function lifeCanLive(world, i) {
-  const t = world.temp[i];
-  return isWater(world, i) && t > Config.LIFE_MIN_TEMP && t < Config.LIFE_MAX_TEMP;
-}
-
-// One of the eight cells that touch cell i on screen (grid.js). Past a pole, life stays where it is.
-function randomNeighbor(world, i) {
-  const j = Grid.neighbor(i, Grid.DIRS[Math.floor(world.rand() * 8)]);
-  return j < 0 ? i : j;
-}
-
-function updateLife(world) {
-  const n = world.w * world.h;
-
-  // Phase 1: wait for the right conditions, then life appears somewhere in the water.
-  if (!world.lifeEmerged) {
-    if (world.oceanFraction >= Config.LIFE_MIN_OCEAN && world.rand() < Config.LIFE_EMERGE_CHANCE) {
-      for (let tries = 0; tries < 200; tries++) {
-        const i = Math.floor(world.rand() * n);
-        if (lifeCanLive(world, i)) {
-          world.life[i] = 1;
-          world.lifeEmerged = true;
-          world.logEvent('Life emerges.');
-          break;
-        }
-      }
-    }
-    world.lifeCount = world.lifeEmerged ? 1 : 0;
-    return;
-  }
-
-  // Phase 2: life spreads to neighboring water cells and dies where conditions turn bad.
-  // We write into a copy (lifeNext) so the update order of cells doesn't bias the result.
-  //
-  // Life is hardy: a cell in water that is too hot or too cold is not wiped out at once. Each tick it
-  // survives with chance LIFE_STRESS_SURVIVAL (and does not spread), so a short deep freeze or heat
-  // spike (an impact winter, say) leaves a thinned-out remnant that can recolonise. A cell whose
-  // water is gone dies immediately. This only helps against episodes of a few ticks; a long
-  // snowball still kills everything.
-  world.lifeNext.set(world.life);
-  for (let i = 0; i < n; i++) {
-    const roll = world.stressRand(); // always one draw per cell, so the stream never depends on who is stressed
-    if (!world.life[i]) continue;
-    if (!lifeCanLive(world, i)) {
-      if (!isWater(world, i) || roll >= Config.LIFE_STRESS_SURVIVAL) world.lifeNext[i] = 0;
-      continue; // a stressed survivor holds on but does not spread
-    }
-    if (world.rand() < Config.LIFE_SPREAD_CHANCE) {
-      const j = randomNeighbor(world, i);
-      if (lifeCanLive(world, j)) world.lifeNext[j] = 1;
-    }
-  }
-  [world.life, world.lifeNext] = [world.lifeNext, world.life];
-
-  let count = 0;
-  for (let i = 0; i < n; i++) count += world.life[i];
-  world.lifeCount = count;
-
-  if (count === 0) {
-    world.lifeEmerged = false; // conditions may allow life to try again later
-    world.logEvent('All life has died out.');
-  }
 }
